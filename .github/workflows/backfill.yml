@@ -1,0 +1,39 @@
+name: backfill
+# One-off historical download. Results go to the `data` branch (and to the Hugging Face
+# dataset when HF_TOKEN is set), so training can run anywhere.
+on:
+  workflow_dispatch:
+    inputs:
+      start_year:
+        description: first year to download
+        default: "2019"
+      skip:
+        description: "space-separated parts to skip: grid weather hist_forecast prices"
+        default: ""
+permissions:
+  contents: write
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Download and validate
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+        run: python scripts/backfill.py --start-year ${{ inputs.start_year }} ${{ inputs.skip && format('--skip {0}', inputs.skip) || '' }}
+      - name: Publish to data branch
+        run: |
+          mkdir -p /tmp/out && cp -r data/curated data/backfill_report.json /tmp/out/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin data || true
+          if git show-ref --quiet refs/remotes/origin/data; then git checkout -B data origin/data; else git checkout --orphan data && git rm -rf . >/dev/null; fi
+          mkdir -p data && cp -r /tmp/out/* data/
+          git add -f data && git commit -m "backfill $(date -u +%FT%TZ)" && git push origin data || echo "nothing to commit"

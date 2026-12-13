@@ -1,0 +1,9 @@
+-r requirements.txt
+# torch: in CI install the CPU wheel first (see workflows) to avoid CUDA downloads
+torch==2.15.0
+optuna==5.1.0
+mlflow==3.18.1
+shap==0.54.1
+evidently==0.7.23
+feast==0.69.0
+scikit-learn==1.10.0

@@ -1,0 +1,109 @@
+"""Weather from Open-Meteo (free, no key).
+
+Three endpoints, used for different jobs:
+- archive:            ERA5 reanalysis (observed weather), used for training history.
+- historical_forecast: weather *forecasts* as they were issued (2022+). Backtests use these,
+                       so the model is scored with the same quality of weather it would
+                       have had live. Using observed weather would overstate accuracy.
+- forecast:           live forecast for the next days, used by the hourly job.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+
+import numpy as np
+import pandas as pd
+import requests
+
+from ..config import WEATHER_POINTS, WEATHER_VARS
+
+log = logging.getLogger(__name__)
+
+ENDPOINTS = {
+    "archive": "https://archive-api.open-meteo.com/v1/archive",
+    "historical_forecast": "https://historical-forecast-api.open-meteo.com/v1/forecast",
+    "forecast": "https://api.open-meteo.com/v1/forecast",
+}
+
+
+def _request(url: str, params: dict, retries: int = 4) -> dict:
+    for attempt in range(retries):
+        r = requests.get(url, params=params, timeout=120)
+        if r.status_code == 429 or r.status_code >= 500:
+            time.sleep(10 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        return r.json()
+    r.raise_for_status()
+    return {}
+
+
+def fetch_points(
+    kind: str,
+    start: str | None = None,
+    end: str | None = None,
+    forecast_days: int = 3,
+    past_days: int = 0,
+) -> pd.DataFrame:
+    """Hourly weather for every point in long format: time, point, var columns (UTC)."""
+    url = ENDPOINTS[kind]
+    params = {
+        "latitude": ",".join(str(p.lat) for p in WEATHER_POINTS),
+        "longitude": ",".join(str(p.lon) for p in WEATHER_POINTS),
+        "hourly": ",".join(WEATHER_VARS),
+        "timezone": "UTC",
+        "wind_speed_unit": "ms",
+    }
+    if kind == "forecast":
+        params["forecast_days"] = forecast_days
+        params["past_days"] = past_days
+    else:
+        params["start_date"], params["end_date"] = start, end
+    payload = _request(url, params)
+    items = payload if isinstance(payload, list) else [payload]
+    frames = []
+    for point, item in zip(WEATHER_POINTS, items, strict=True):
+        h = item["hourly"]
+        f = pd.DataFrame({v: h.get(v) for v in WEATHER_VARS})
+        f["time"] = pd.to_datetime(h["time"], utc=True)
+        f["point"] = point.name
+        frames.append(f)
+    return pd.concat(frames, ignore_index=True)
+
+
+def fetch_chunked(kind: str, start: str, end: str, months: int = 6) -> pd.DataFrame:
+    """Long date ranges in chunks to stay friendly with the free API."""
+    edges = pd.date_range(start, end, freq=f"{months}MS").tolist()
+    edges = [pd.Timestamp(start)] + [e for e in edges if e > pd.Timestamp(start)] + [
+        pd.Timestamp(end) + pd.Timedelta(days=1)
+    ]
+    out = []
+    for a, b in zip(edges[:-1], edges[1:], strict=False):
+        b_incl = (b - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        log.info("Open-Meteo %s %s..%s", kind, a.date(), b_incl)
+        out.append(fetch_points(kind, a.strftime("%Y-%m-%d"), b_incl))
+        time.sleep(2)
+    df = pd.concat(out, ignore_index=True)
+    return df.drop_duplicates(["time", "point"]).reset_index(drop=True)
+
+
+def to_wide(long_df: pd.DataFrame) -> pd.DataFrame:
+    """One row per hour: per-point columns plus load-weighted Texas aggregates."""
+    wide = long_df.pivot_table(index="time", columns="point", values=list(WEATHER_VARS))
+    wide.columns = [f"{var}_{pt}" for var, pt in wide.columns]
+    weights = {p.name: p.load_weight for p in WEATHER_POINTS}
+    total = sum(weights.values())
+    for var in ("temperature_2m", "apparent_temperature", "relative_humidity_2m"):
+        cols = {pt: f"{var}_{pt}" for pt in weights if f"{var}_{pt}" in wide}
+        acc = sum(wide[c].fillna(wide[c].mean()) * weights[pt] for pt, c in cols.items())
+        wide[f"{var}_wavg"] = acc / total
+    t = wide["temperature_2m_wavg"]
+    wide["cdd"] = np.clip(t - 18.3, 0, None)  # cooling degrees vs 65F
+    wide["hdd"] = np.clip(18.3 - t, 0, None)  # heating degrees vs 65F
+    west = [c for c in wide if c.startswith("wind_speed_100m_") and c.split("_")[-1] in ("midland", "abilene")]
+    wide["wind100_west"] = wide[west].mean(axis=1)
+    rad = [c for c in wide if c.startswith("shortwave_radiation_")]
+    wide["solar_rad_mean"] = wide[rad].mean(axis=1)
+    return wide.sort_index()
