@@ -77,13 +77,14 @@ def test_eia_sums_split_wind_and_solar_columns():
 
     csv = (
         "Balancing Authority,UTC Time at End of Hour,Demand (MW),Net Generation (MW) from Solar (Adjusted),"
-        "Net Generation (MW) from Solar with Integrated Battery Storage (Adjusted),"
+        "Net Generation (MW) from Solar with Integrated Battery Storage,"
         "Net Generation (MW) from Solar without Integrated Battery Storage (Adjusted),"
         "Net Generation (MW) from Solar without Integrated Battery Storage,"
-        "Net Generation (MW) from Wind without Integrated Battery Storage (Adjusted)\n"
-        'ERCO,07/01/2025 1:00:00 AM,"50,000",,100,"1,000",999,"20,000"\n'
-        'ERCO,07/01/2025 2:00:00 AM,"51,000",700,,,,"21,000"\n'
+        "Net Generation (MW) from Wind without Integrated Battery Storage (Adjusted),"
+        "Net Generation (MW) from Solar witho Integrated Battery Storage (Adjusted)\n"
+        'ERCO,07/01/2025 1:00:00 AM,"50,000",,100,"1,000",999,"20,000",90\n'
+        'ERCO,07/01/2025 2:00:00 AM,"51,000",700,,,,"21,000",\n'
     )
     out = eia930.parse_balance_csv(csv)
-    assert out.solar_mw.tolist() == [1100.0, 700.0]  # adjusted variants added, plain value kept
+    assert out.solar_mw.tolist() == [1090.0, 700.0]  # one value per variant, adjusted preferred
     assert out.wind_mw.tolist() == [20000.0, 21000.0]

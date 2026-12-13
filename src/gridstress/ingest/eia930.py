@@ -51,6 +51,7 @@ def _variants(columns: list[str], fuel: str) -> list[str]:
             rf"^net generation \(mw\) from {fuel}( \((adjusted|imputed)\))?$", low
         ):
             key = re.sub(r"\s*\((adjusted|imputed)\)\s*$", "", low)
+            key = re.sub(r"\bwitho\b", "with", key)  # EIA's header has this typo for one adjusted column
             base.setdefault(key, []).append(c)
     return [next((c for c in cs if "adjusted" in c.lower()), cs[0]) for cs in base.values()]
 
