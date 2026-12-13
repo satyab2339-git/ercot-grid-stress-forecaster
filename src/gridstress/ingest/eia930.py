@@ -51,9 +51,7 @@ def parse_balance_csv(text: str, ba: str = "ERCO") -> pd.DataFrame:
     if ba_col is None or utc_col is None:
         raise ValueError("unexpected EIA-930 layout: missing BA or UTC time column")
     df = df[df[ba_col].astype(str).str.strip() == ba]
-    out = pd.DataFrame(
-        {"time": pd.to_datetime(df[utc_col], utc=True, format="mixed") - pd.Timedelta(hours=1)}
-    )
+    out = pd.DataFrame({"time": pd.to_datetime(df[utc_col], utc=True, format="mixed") - pd.Timedelta(hours=1)})
     for name, pat in PATTERNS.items():
         col = _pick(list(df.columns), pat)
         out[name] = pd.to_numeric(df[col], errors="coerce").to_numpy() if col else float("nan")

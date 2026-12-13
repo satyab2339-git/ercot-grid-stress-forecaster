@@ -96,3 +96,28 @@ def pull(name: str) -> bool:
     except Exception as exc:
         log.warning("could not pull %s from HF: %s", name, exc)
         return False
+
+
+def push_folder(folder: Path, path_in_repo: str) -> bool:
+    """Upload a whole folder (model artifacts, reports) next to the data in the HF dataset."""
+    api, _ = _hf_api()
+    if api is None or not folder.exists():
+        return False
+    api.upload_folder(
+        folder_path=str(folder),
+        path_in_repo=path_in_repo,
+        repo_id=HF_DATASET_REPO,
+        repo_type="dataset",
+        commit_message=f"update {path_in_repo}",
+    )
+    return True
+
+
+def pull_all(dest: Path) -> bool:
+    """Download the whole HF dataset (data, artifacts, reports), e.g. when a Space starts."""
+    if not HF_DATASET_REPO:
+        return False
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(HF_DATASET_REPO, repo_type="dataset", local_dir=str(dest), token=os.environ.get("HF_TOKEN"))
+    return True

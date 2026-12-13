@@ -11,7 +11,7 @@ DATA_DIR = Path(os.environ.get("GRIDSTRESS_DATA", ROOT / "data"))
 RAW_DIR = DATA_DIR / "raw"
 CURATED_DIR = DATA_DIR / "curated"
 ARTIFACT_DIR = Path(os.environ.get("GRIDSTRESS_ARTIFACTS", ROOT / "artifacts"))
-REPORT_DIR = ROOT / "reports"
+REPORT_DIR = Path(os.environ.get("GRIDSTRESS_REPORTS", ROOT / "reports"))
 MLFLOW_URI = os.environ.get("MLFLOW_TRACKING_URI", f"sqlite:///{ROOT / 'mlflow.db'}")
 
 # Hugging Face dataset that holds the Parquet store (set by the user, never hard-coded secrets).
@@ -66,16 +66,37 @@ EEA_THRESHOLDS_MW = {"EEA1": 2500.0, "EEA2": 2000.0, "EEA3": 1500.0}
 # restricted to the period our data covers. Feb 2021 (Winter Storm Uri) escalated to EEA3,
 # Sep 6 2023 escalated to EEA2.
 ERCOT_CONSERVATION_DAYS = (
-    "2019-08-13", "2019-08-15", "2019-09-04", "2019-09-05", "2019-09-06",
-    "2021-02-14", "2021-02-15", "2021-02-16", "2021-02-17", "2021-02-18",
+    "2019-08-13",
+    "2019-08-15",
+    "2019-09-04",
+    "2019-09-05",
+    "2019-09-06",
+    "2021-02-14",
+    "2021-02-15",
+    "2021-02-16",
+    "2021-02-17",
+    "2021-02-18",
     "2021-04-13",
-    "2021-06-14", "2021-06-15", "2021-06-16", "2021-06-17", "2021-06-18",
-    "2022-07-11", "2022-07-13",
+    "2021-06-14",
+    "2021-06-15",
+    "2021-06-16",
+    "2021-06-17",
+    "2021-06-18",
+    "2022-07-11",
+    "2022-07-13",
     "2023-06-20",
-    "2023-08-17", "2023-08-20", "2023-08-24", "2023-08-25", "2023-08-26",
-    "2023-08-27", "2023-08-29", "2023-08-30",
-    "2023-09-06", "2023-09-07",
-    "2024-01-15", "2024-01-16",
+    "2023-08-17",
+    "2023-08-20",
+    "2023-08-24",
+    "2023-08-25",
+    "2023-08-26",
+    "2023-08-27",
+    "2023-08-29",
+    "2023-08-30",
+    "2023-09-06",
+    "2023-09-07",
+    "2024-01-15",
+    "2024-01-16",
 )
 
 # Named stress periods used for seasonal backtest folds.

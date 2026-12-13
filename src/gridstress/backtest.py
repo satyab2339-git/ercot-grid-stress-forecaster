@@ -39,7 +39,9 @@ class Fold:
 
 # Test windows chosen to cover every season and the named stress events.
 FOLDS: tuple[Fold, ...] = (
-    Fold("2021-02 Winter Storm Uri", "2021-02-07", "2021-02-24", "observed weather (no archived forecasts before 2022)"),
+    Fold(
+        "2021-02 Winter Storm Uri", "2021-02-07", "2021-02-24", "observed weather (no archived forecasts before 2022)"
+    ),
     Fold("2022-07 summer", "2022-07-01", "2022-07-29"),
     Fold("2022-12 Winter Storm Elliott", "2022-12-15", "2023-01-05"),
     Fold("2023-04 spring", "2023-04-01", "2023-04-29"),
@@ -86,7 +88,13 @@ def run_lgbm_fold(hourly: pd.DataFrame, fold: Fold, params: dict, target: str, t
     feats = feature_columns(d_tr)
     m = LGBMQuantile(params=params).fit(d_tr[feats], d_tr["y"], d_va[feats], d_va["y"])
     cal = pd.concat([d_ca[["origin", "h", "y"]], m.predict(d_ca[feats])], axis=1)
-    test = pd.concat([d_te[["origin", "time", "h", "y", "ercot_forecast", "y_same_hour_yday", "y_same_hour_lastweek"]], m.predict(d_te[feats])], axis=1)
+    test = pd.concat(
+        [
+            d_te[["origin", "time", "h", "y", "ercot_forecast", "y_same_hour_yday", "y_same_hour_lastweek"]],
+            m.predict(d_te[feats]),
+        ],
+        axis=1,
+    )
     return _finish(test, cal, fold, "lightgbm")
 
 
@@ -116,8 +124,7 @@ def _finish(test: pd.DataFrame, cal: pd.DataFrame, fold: Fold, model: str) -> pd
     corr = conformal.fit_cqr(cal, alpha=0.2, lo=lo, hi=hi)
     test = conformal.apply_cqr(test, corr, lo=lo, hi=hi)
     scores = {
-        h: conformal.cqr_scores(g["y"].to_numpy(), g[lo].to_numpy(), g[hi].to_numpy())
-        for h, g in cal.groupby("h")
+        h: conformal.cqr_scores(g["y"].to_numpy(), g[lo].to_numpy(), g[hi].to_numpy()) for h, g in cal.groupby("h")
     }
     test = conformal.aci_intervals(test, scores, alpha=0.2, lo=lo, hi=hi)
     test = _baselines(test)
@@ -129,14 +136,23 @@ def _finish(test: pd.DataFrame, cal: pd.DataFrame, fold: Fold, model: str) -> pd
 def score(preds: pd.DataFrame) -> pd.DataFrame:
     """Point and interval metrics per model and fold, plus 'ALL'."""
     rows = []
-    for (model, fold), g in list(preds.groupby(["model", "fold"])) + [((m, "ALL"), g) for m, g in preds.groupby("model")]:
+    for (model, fold), g in list(preds.groupby(["model", "fold"])) + [
+        ((m, "ALL"), g) for m, g in preds.groupby("model")
+    ]:
         rec = {"model": model, "fold": fold}
-        for name, col in (("model", "q50"), ("ercot", "ercot_forecast"), ("naive24", "naive24"), ("naive168", "naive168")):
+        for name, col in (
+            ("model", "q50"),
+            ("ercot", "ercot_forecast"),
+            ("naive24", "naive24"),
+            ("naive168", "naive168"),
+        ):
             if col in g and g[col].notna().any():
                 s = metrics.summarize(g, col)
                 rec[f"{name}_mae"] = s["mae"]
                 rec[f"{name}_mape"] = s["mape"]
-        rec["pinball_avg"] = np.mean([metrics.pinball(g["y"], g[c], q) for c, q in (("q_lo", 0.1), ("q50", 0.5), ("q_hi", 0.9))])
+        rec["pinball_avg"] = np.mean(
+            [metrics.pinball(g["y"], g[c], q) for c, q in (("q_lo", 0.1), ("q50", 0.5), ("q_hi", 0.9))]
+        )
         rec["raw_cov80"] = conformal.coverage(g["y"], g["q_lo"], g["q_hi"])
         rec["cqr_cov80"] = conformal.coverage(g["y"], g["conf_lo"], g["conf_hi"])
         rec["aci_cov80"] = conformal.coverage(g["y"], g["aci_lo"], g["aci_hi"])
@@ -154,7 +170,9 @@ def by_horizon(preds: pd.DataFrame) -> pd.DataFrame:
                 "model": model,
                 "h": h,
                 "model_mae": metrics.mae(g["y"], g["q50"]),
-                "ercot_mae": metrics.mae(g.dropna(subset=["ercot_forecast"])["y"], g.dropna(subset=["ercot_forecast"])["ercot_forecast"]),
+                "ercot_mae": metrics.mae(
+                    g.dropna(subset=["ercot_forecast"])["y"], g.dropna(subset=["ercot_forecast"])["ercot_forecast"]
+                ),
                 "naive24_mae": metrics.mae(g["y"], g["naive24"]),
                 "cqr_cov80": conformal.coverage(g["y"], g["conf_lo"], g["conf_hi"]),
             }

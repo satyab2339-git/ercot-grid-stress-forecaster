@@ -66,9 +66,9 @@ def aci_intervals(
             pending = [m for m in pending if m[0] > i]
             level = float(np.clip(1 - a_t, 0.0, 1.0))
             qhat = np.quantile(scores, level) if level < 1 else np.max(scores) * 1.5
-            l, u = row[lo] - qhat, row[hi] + qhat
-            miss = float(not (l <= row["y"] <= u))
-            widths.append((l, u))
+            low, up = row[lo] - qhat, row[hi] + qhat
+            miss = float(not (low <= row["y"] <= up))
+            widths.append((low, up))
             covered.append(1 - miss)
             pending.append((i + int(h), miss))
             scores.append(cqr_scores(np.array([row["y"]]), np.array([row[lo]]), np.array([row[hi]]))[0])

@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pandera.errors
 import pytest
 
 from gridstress import validation
@@ -53,7 +54,7 @@ def test_cleaning_nulls_spikes_and_fills_gaps():
 def test_grid_contract_rejects_unit_errors():
     g = _grid()
     g["demand_mw"] = g["demand_mw"] * 1000  # kW instead of MW
-    with pytest.raises(Exception):
+    with pytest.raises(pandera.errors.SchemaErrors):
         validation.validate_grid(g)
 
 

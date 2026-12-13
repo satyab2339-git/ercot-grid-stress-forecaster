@@ -45,11 +45,7 @@ class LGBMQuantile:
         self.features = list(X.columns)
         cats = [c for c in ("h", "hour", "dow", "month") if c in self.features]
         dtrain = lgb.Dataset(X, y, categorical_feature=cats, free_raw_data=False)
-        dval = (
-            lgb.Dataset(X_val, y_val, reference=dtrain, categorical_feature=cats)
-            if X_val is not None
-            else None
-        )
+        dval = lgb.Dataset(X_val, y_val, reference=dtrain, categorical_feature=cats) if X_val is not None else None
         for q in quantiles or self.quantiles:
             p = {
                 **self.params,

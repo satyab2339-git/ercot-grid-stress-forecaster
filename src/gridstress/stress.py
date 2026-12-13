@@ -57,9 +57,7 @@ def prob_exceed(quantiles: dict[float, float], value: float) -> float:
     return float(np.clip(1.0 - cdf, 0.0, 1.0))
 
 
-def stress_probabilities(
-    demand_quantiles: pd.DataFrame, capacity_mw: pd.Series
-) -> pd.DataFrame:
+def stress_probabilities(demand_quantiles: pd.DataFrame, capacity_mw: pd.Series) -> pd.DataFrame:
     """Probability of each ERCOT reserve level per forecast hour.
 
     demand_quantiles: index = target time, columns = quantile levels (e.g. 0.1, 0.5, 0.9).

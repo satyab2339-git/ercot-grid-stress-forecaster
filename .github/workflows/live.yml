@@ -1,0 +1,43 @@
+name: live-forecast
+# Pulls fresh ERCOT and weather data, issues the next 24-hour forecast and stress odds.
+# Gated by the repository variable LIVE_ENABLED so it costs no Actions minutes until the
+# owner turns it on (public repos get unlimited minutes).
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"   # every 15 minutes
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: state
+  cancel-in-progress: false
+jobs:
+  forecast:
+    if: github.event_name == 'workflow_dispatch' || vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GRIDSTRESS_DATA: ${{ github.workspace }}/state/data
+      GRIDSTRESS_ARTIFACTS: ${{ github.workspace }}/state/artifacts
+      GRIDSTRESS_REPORTS: ${{ github.workspace }}/state/reports
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: state
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt feast==0.69.0 shap==0.54.1
+      - run: python scripts/live.py
+      - name: Save state
+        run: |
+          cd state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data/curated
+          git commit -qm "live $(date -u +%FT%TZ)" && git push || echo "no change"

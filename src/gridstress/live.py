@@ -94,7 +94,10 @@ def forecast(hourly: pd.DataFrame, model_dir: Path = ARTIFACT_DIR / "champion") 
 def add_stress(fc: pd.DataFrame, cap: pd.DataFrame) -> pd.DataFrame:
     """Stress odds use the conformal band as the 10/90 quantiles of demand."""
     cap = cap.assign(time=pd.to_datetime(cap["time"], utc=True)).set_index("time")
-    qdf = pd.DataFrame({0.1: fc["conf_lo"].to_numpy(), 0.5: fc["q50"].to_numpy(), 0.9: fc["conf_hi"].to_numpy()}, index=pd.DatetimeIndex(fc["time"]))
+    qdf = pd.DataFrame(
+        {0.1: fc["conf_lo"].to_numpy(), 0.5: fc["q50"].to_numpy(), 0.9: fc["conf_hi"].to_numpy()},
+        index=pd.DatetimeIndex(fc["time"]),
+    )
     st = stress_probabilities(qdf, cap["available_capacity_mw"])
     st["ercot_load_forecast_mw"] = cap["ercot_load_forecast_mw"].reindex(st.index).to_numpy()
     return fc.set_index("time").join(st.drop(columns=["demand_p50"])).reset_index()
@@ -137,7 +140,10 @@ def feast_check(hourly: pd.DataFrame, fs_mod) -> str:
     fs_mod.materialize(origin + pd.Timedelta(hours=1))
     online = fs_mod.online_origin_features()
     expect = origin_features(hourly)[["y_lag0", "y_roll24_mean"]].loc[origin]
-    ok = abs(online["y_lag0"][0] - expect["y_lag0"]) < 1 and abs(online["y_roll24_mean"][0] - expect["y_roll24_mean"]) < 1
+    ok = (
+        abs(online["y_lag0"][0] - expect["y_lag0"]) < 1
+        and abs(online["y_roll24_mean"][0] - expect["y_roll24_mean"]) < 1
+    )
     return "online features match" if ok else "MISMATCH between Feast online and pandas features"
 
 

@@ -89,7 +89,9 @@ def _params() -> dict:
     return json.loads(PARAMS_FILE.read_text())["params"] if PARAMS_FILE.exists() else dict(DEFAULT_PARAMS)
 
 
-def stage_backtest(hourly: pd.DataFrame, models: list[str], folds: list[backtest.Fold], nbeats_epochs: int) -> pd.DataFrame:
+def stage_backtest(
+    hourly: pd.DataFrame, models: list[str], folds: list[backtest.Fold], nbeats_epochs: int
+) -> pd.DataFrame:
     mlflow.set_experiment("backtests")
     params = _params()
     all_preds = []
@@ -105,7 +107,14 @@ def stage_backtest(hourly: pd.DataFrame, models: list[str], folds: list[backtest
                 s = backtest.score(p).query("fold != 'ALL'").iloc[0].to_dict()
                 mlflow.log_metrics({k: v for k, v in s.items() if isinstance(v, (int, float)) and np.isfinite(v)})
                 mlflow.set_tags({"fold": fold.name, "model": model, "note": fold.note})
-            log.info("%s %s: MAE %.0f (ERCOT %.0f) in %.0fs", model, fold.name, s["model_mae"], s.get("ercot_mae", np.nan), time.time() - t0)
+            log.info(
+                "%s %s: MAE %.0f (ERCOT %.0f) in %.0fs",
+                model,
+                fold.name,
+                s["model_mae"],
+                s.get("ercot_mae", np.nan),
+                time.time() - t0,
+            )
             all_preds.append(p)
     preds = pd.concat(all_preds, ignore_index=True)
     REPORT_DIR.mkdir(exist_ok=True)
@@ -138,12 +147,16 @@ def _score_holdout(m: LGBMQuantile, hourly: pd.DataFrame, cal_o, hold_o) -> tupl
     d_ho = make_supervised(hourly, TARGET, origins=hold_o)
     cal = pd.concat([d_ca[["origin", "h", "y"]], m.predict(d_ca)], axis=1)
     corr = conformal.fit_cqr(cal, 0.2, lo, hi)
-    ho = conformal.apply_cqr(pd.concat([d_ho[["origin", "time", "h", "y", "ercot_forecast"]], m.predict(d_ho)], axis=1), corr, lo, hi)
+    ho = conformal.apply_cqr(
+        pd.concat([d_ho[["origin", "time", "h", "y", "ercot_forecast"]], m.predict(d_ho)], axis=1), corr, lo, hi
+    )
     res = {
         "holdout_mae": metrics.mae(ho["y"], ho[mid]),
         "holdout_mape": metrics.mape(ho["y"], ho[mid]),
         "holdout_cov80": conformal.coverage(ho["y"], ho["conf_lo"], ho["conf_hi"]),
-        "holdout_ercot_mae": metrics.mae(ho.dropna(subset=["ercot_forecast"])["y"], ho.dropna(subset=["ercot_forecast"])["ercot_forecast"]),
+        "holdout_ercot_mae": metrics.mae(
+            ho.dropna(subset=["ercot_forecast"])["y"], ho.dropna(subset=["ercot_forecast"])["ercot_forecast"]
+        ),
     }
     return res, corr, d_ho
 
@@ -222,6 +235,10 @@ def main() -> None:
         print(stage_backtest(hourly, args.models, folds, args.nbeats_epochs).to_string())
     if args.stage in ("all", "final"):
         stage_final(hourly)
+    from gridstress import storage
+
+    storage.push_folder(ARTIFACT_DIR / "champion", "artifacts/champion")
+    storage.push_folder(REPORT_DIR, "reports")
 
 
 if __name__ == "__main__":

@@ -23,8 +23,18 @@ grid_source = FileSource(
 )
 
 FEATURES = (
-    "y_lag0", "y_lag1", "y_lag2", "y_lag3", "y_lag6", "y_lag12", "y_lag23",
-    "y_roll24_mean", "y_roll24_max", "y_roll168_mean", "y_diff24", "temp_at_origin",
+    "y_lag0",
+    "y_lag1",
+    "y_lag2",
+    "y_lag3",
+    "y_lag6",
+    "y_lag12",
+    "y_lag23",
+    "y_roll24_mean",
+    "y_roll24_max",
+    "y_roll168_mean",
+    "y_diff24",
+    "temp_at_origin",
 )
 
 grid_origin_features = FeatureView(

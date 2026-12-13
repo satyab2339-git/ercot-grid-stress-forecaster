@@ -1,0 +1,20 @@
+# Local stack: API on :8000, dashboard on :8501, sharing ./data, ./artifacts and ./reports.
+services:
+  api:
+    build: { context: ., dockerfile: docker/Dockerfile.api }
+    ports: ["8000:7860"]
+    environment:
+      GRIDSTRESS_DATA: /app/data
+      GRIDSTRESS_ARTIFACTS: /app/artifacts
+      GRIDSTRESS_REPORTS: /app/reports
+    volumes: ["./data:/app/data:ro", "./artifacts:/app/artifacts:ro", "./reports:/app/reports:ro"]
+  dashboard:
+    build: { context: ., dockerfile: docker/Dockerfile.dashboard }
+    ports: ["8501:7860"]
+    environment:
+      API_URL: http://api:7860
+      GRIDSTRESS_DATA: /app/data
+      GRIDSTRESS_ARTIFACTS: /app/artifacts
+      GRIDSTRESS_REPORTS: /app/reports
+    volumes: ["./data:/app/data:ro", "./artifacts:/app/artifacts:ro", "./reports:/app/reports:ro"]
+    depends_on: [api]

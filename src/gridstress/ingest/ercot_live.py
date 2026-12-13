@@ -62,9 +62,7 @@ def capacity_forecast() -> pd.DataFrame:
     cols = {c: c for c in df.columns}
     load_col = next(c for c in cols if "Load Forecast" in c)
     cap_col = next(c for c in cols if "Available Capacity" in c)
-    return _hourly(
-        df, "Interval Start", {load_col: "ercot_load_forecast_mw", cap_col: "available_capacity_mw"}
-    )
+    return _hourly(df, "Interval Start", {load_col: "ercot_load_forecast_mw", cap_col: "available_capacity_mw"})
 
 
 def current_status() -> dict:

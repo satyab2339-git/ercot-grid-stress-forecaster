@@ -1,0 +1,52 @@
+name: retrain
+# Weekly: drift report, retrain the challenger, promote only if it beats the champion.
+on:
+  schedule:
+    - cron: "30 9 * * 1"   # Mondays 09:30 UTC
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "final (weekly job) | backtest | tune | all"
+        default: final
+permissions:
+  contents: write
+concurrency:
+  group: state
+  cancel-in-progress: false
+jobs:
+  retrain:
+    if: github.event_name == 'workflow_dispatch' || vars.LIVE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GRIDSTRESS_DATA: ${{ github.workspace }}/state/data
+      GRIDSTRESS_ARTIFACTS: ${{ github.workspace }}/state/artifacts
+      GRIDSTRESS_REPORTS: ${{ github.workspace }}/state/reports
+      MLFLOW_TRACKING_URI: sqlite:///${{ github.workspace }}/state/mlflow.db
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data
+          path: state
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-train.txt
+      - name: Drift report
+        run: python scripts/monitor.py
+      - name: Train
+        run: python scripts/train.py --stage ${{ inputs.stage || 'final' }}
+      - name: Save state
+        if: always()
+        run: |
+          cd state
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f artifacts reports mlflow.db data/curated 2>/dev/null || true
+          git commit -qm "retrain $(date -u +%FT%TZ)" && git push || echo "no change"

@@ -117,7 +117,9 @@ class NBeatsForecaster:
         wx = hourly[self.weather_cols].to_numpy(dtype=np.float64)
         wx = (wx - np.array(self.wx_mean)) / np.array(self.wx_std)
         cal = _calendar_block(idx)
-        fut = np.stack([np.concatenate([wx[p + 1 : p + 1 + HORIZON], cal[p + 1 : p + 1 + HORIZON]], axis=1) for p in pos])
+        fut = np.stack(
+            [np.concatenate([wx[p + 1 : p + 1 + HORIZON], cal[p + 1 : p + 1 + HORIZON]], axis=1) for p in pos]
+        )
         tgt = np.stack([y[p + 1 : p + 1 + HORIZON] for p in pos]) if with_target else None
         ok = np.isfinite(hist).all(1) & np.isfinite(fut).all((1, 2))
         if with_target:
@@ -132,7 +134,9 @@ class NBeatsForecaster:
         )
 
     # ---------- training ----------
-    def fit(self, hourly: pd.DataFrame, train_origins: pd.DatetimeIndex, val_origins: pd.DatetimeIndex) -> NBeatsForecaster:
+    def fit(
+        self, hourly: pd.DataFrame, train_origins: pd.DatetimeIndex, val_origins: pd.DatetimeIndex
+    ) -> NBeatsForecaster:
         torch.manual_seed(42)
         np.random.seed(42)
         self.weather_cols = [c for c in WEATHER_FEATURES if c in hourly]
@@ -182,9 +186,7 @@ class NBeatsForecaster:
         with torch.no_grad():
             p = self.model(torch.tensor(xh, dtype=torch.float32), torch.tensor(xe, dtype=torch.float32)).numpy()
         p = p * scale[:, :, None]
-        rows = []
-        for k, q in enumerate(self.quantiles):
-            rows.append(p[:, :, k].reshape(-1))
+        rows = [p[:, :, k].reshape(-1) for k in range(len(self.quantiles))]
         hs = np.tile(np.arange(1, HORIZON + 1), len(o))
         origin = np.repeat(o.to_numpy(), HORIZON)
         df = pd.DataFrame({"origin": origin, "h": hs})
@@ -196,7 +198,10 @@ class NBeatsForecaster:
     def save(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)
         torch.save(self.model.state_dict(), folder / "nbeats.pt")
-        meta = {k: getattr(self, k) for k in ("target", "quantiles", "hidden", "n_blocks", "weather_cols", "wx_mean", "wx_std")}
+        meta = {
+            k: getattr(self, k)
+            for k in ("target", "quantiles", "hidden", "n_blocks", "weather_cols", "wx_mean", "wx_std")
+        }
         (folder / "nbeats_meta.json").write_text(json.dumps(meta))
 
     @classmethod

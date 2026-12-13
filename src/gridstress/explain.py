@@ -49,7 +49,9 @@ def shap_frame(booster, X: pd.DataFrame) -> pd.DataFrame:
 
 def global_importance(booster, X: pd.DataFrame, top: int = 15) -> pd.DataFrame:
     s = shap_frame(booster, X).abs().mean().sort_values(ascending=False).head(top)
-    return pd.DataFrame({"feature": s.index, "mean_abs_shap_mw": s.to_numpy(), "label": [FRIENDLY.get(f, f) for f in s.index]})
+    return pd.DataFrame(
+        {"feature": s.index, "mean_abs_shap_mw": s.to_numpy(), "label": [FRIENDLY.get(f, f) for f in s.index]}
+    )
 
 
 def top_drivers(booster, x_row: pd.DataFrame, top: int = 5) -> list[dict]:
@@ -57,6 +59,11 @@ def top_drivers(booster, x_row: pd.DataFrame, top: int = 5) -> list[dict]:
     v = shap_frame(booster, x_row).iloc[0]
     order = np.argsort(-np.abs(v.to_numpy()))[:top]
     return [
-        {"feature": v.index[i], "label": FRIENDLY.get(v.index[i], v.index[i]), "effect_mw": float(v.iloc[i]), "value": float(x_row.iloc[0][v.index[i]])}
+        {
+            "feature": v.index[i],
+            "label": FRIENDLY.get(v.index[i], v.index[i]),
+            "effect_mw": float(v.iloc[i]),
+            "value": float(x_row.iloc[0][v.index[i]]),
+        }
         for i in order
     ]

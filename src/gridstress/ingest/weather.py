@@ -82,9 +82,11 @@ def fetch_points(
 def fetch_chunked(kind: str, start: str, end: str, months: int = 3) -> pd.DataFrame:
     """Long date ranges in chunks to stay friendly with the free API."""
     edges = pd.date_range(start, end, freq=f"{months}MS").tolist()
-    edges = [pd.Timestamp(start)] + [e for e in edges if e > pd.Timestamp(start)] + [
-        pd.Timestamp(end) + pd.Timedelta(days=1)
-    ]
+    edges = (
+        [pd.Timestamp(start)]
+        + [e for e in edges if e > pd.Timestamp(start)]
+        + [pd.Timestamp(end) + pd.Timedelta(days=1)]
+    )
     out = []
     for a, b in zip(edges[:-1], edges[1:], strict=False):
         b_incl = (b - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
