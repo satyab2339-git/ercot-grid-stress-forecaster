@@ -1,0 +1,140 @@
+# ERCOT grid stress forecaster
+
+Forecasts Texas (ERCOT) electricity demand 1 to 24 hours ahead with calibrated uncertainty, and turns it into the probability that the grid falls into one of ERCOT's own emergency levels. It runs on live ERCOT and weather data, retrains itself weekly, and costs nothing to run.
+
+<!-- RESULTS:START -->
+Results are filled in from `docs/RESULTS.md` after the first full training run.
+<!-- RESULTS:END -->
+
+## What "grid stress" means here
+
+The stress levels are ERCOT's, not mine. ERCOT declares an Energy Emergency Alert (EEA) when its physical responsive capability (operating reserves) falls below set thresholds (ERCOT, *Grid Conditions Notifications*, December 2025):
+
+| Level | Reserves below |
+|---|---|
+| Tight (early warning, my band) | 3,500 MW |
+| EEA1 | 2,500 MW |
+| EEA2 | 2,000 MW |
+| EEA3 (rotating outages possible) | 1,500 MW |
+
+Reserves are roughly available capacity minus demand. ERCOT publishes its available-capacity forecast for the next days, and this project forecasts demand as quantiles. Stress probability for each hour is then
+
+`P(stress) = P(available capacity − demand < threshold)`
+
+computed from the demand quantiles (`src/gridstress/stress.py`). Historical hourly reserves are not free without an ERCOT API account, so the model is trained on demand, and its early-warning skill is checked against the days ERCOT actually asked Texans to conserve power (2019 to 2024, from ERCOT's own list).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources [Free data sources]
+    EIA[EIA-930 hourly ERCOT demand,<br/>ERCOT day-ahead forecast, wind, solar]
+    ERCOT[ERCOT live: load, capacity forecast,<br/>reserves, prices via gridstatus]
+    OM[Open-Meteo: ERA5 history,<br/>archived forecasts, live forecast<br/>7 Texas cities, load-weighted]
+  end
+  subgraph Pipeline [GitHub Actions]
+    BF[backfill.yml<br/>one-off history]
+    LV[live.yml<br/>every 15 min]
+    RT[retrain.yml<br/>weekly]
+    CI[ci.yml<br/>ruff, pytest, Docker, Terraform]
+  end
+  subgraph Data
+    PQ[(Parquet<br/>data branch / HF dataset)]
+    FS[(Feast feature store<br/>file offline, SQLite online)]
+  end
+  subgraph ML
+    LG[LightGBM quantile<br/>Optuna-tuned]
+    NB[N-BEATSx<br/>PyTorch]
+    CF[Conformal: CQR + ACI]
+    MF[(MLflow tracking + registry<br/>champion / challenger)]
+    EV[Evidently drift]
+  end
+  subgraph Serving [Hugging Face Spaces]
+    API[FastAPI in Docker]
+    UI[Streamlit dashboard]
+  end
+  EIA --> BF --> PQ
+  OM --> BF
+  ERCOT --> LV
+  OM --> LV
+  LV -->|Pandera checks| PQ
+  PQ --> FS
+  PQ --> RT
+  RT --> EV
+  RT --> LG & NB --> CF --> MF
+  MF -->|champion| LV
+  LV -->|forecast + stress + SHAP| PQ
+  PQ --> API --> UI
+```
+
+## How it works
+
+**Data.** History comes from the EIA-930 six-month files (hourly ERCOT demand, ERCOT's own day-ahead forecast, wind and solar, 2019 onward). Live data comes from ERCOT through [gridstatus](https://github.com/gridstatus/gridstatus). Weather comes from Open-Meteo for seven Texas cities, weighted by load (Dallas, Houston, San Antonio, Austin, Corpus Christi, Midland, Abilene). Every batch is checked with Pandera schemas (ranges, missing share, ordering) and cleaned (unit-error spikes, short gaps) before it is stored as Parquet.
+
+**No weather leakage.** Training uses observed weather, but backtests from 2022 on use Open-Meteo's archived forecasts, the forecasts as they were issued. A model scored with perfect hindsight weather looks better than it will be live.
+
+**Models.** Both forecast all 24 horizons at once from each forecast hour.
+- LightGBM, one model per quantile (10th, 50th, 90th), with horizon as a feature, tuned with Optuna and tracked in MLflow.
+- N-BEATSx in PyTorch: one week of history, weather and calendar inputs, monotone quantile heads, pinball loss.
+- ERCOT's own day-ahead forecast is kept out of the features and used only as a benchmark, so the comparison is fair.
+
+**Honest backtests.** Rolling-origin backtests over 13 test windows across every season, including Winter Storm Uri (Feb 2021), the August 2023 heat wave and Winter Storm Heather (Jan 2024). Each window has its own train, validation and calibration periods with 24-hour gaps, so nothing from the test period leaks in. Every model is scored against ERCOT's forecast and two naive baselines.
+
+**Calibrated ranges.** Raw quantile models are usually overconfident. Conformalized quantile regression (CQR) widens the band per horizon on a held-out calibration set, and Adaptive Conformal Inference (ACI) keeps adjusting it online, with the update delayed until each actual value is known. Coverage is measured, not assumed.
+
+**Explanations.** SHAP on the LightGBM median model, globally and for the peak hour of each live forecast (for example "temperature at the target hour +2,100 MW").
+
+**Registry and retraining.** Each weekly run trains a challenger, scores it and the current champion on the same 14-day holdout, and registers it in MLflow. It is promoted to the `champion` alias only if its error is lower and its coverage is within 5 points of 80%. Evidently compares the last week's inputs with the same season last year. Drift or live error above 1.3 times the backtest error is logged as a reason to retrain.
+
+**Serving.** The live job runs every 15 minutes: it pulls ERCOT and weather, validates them, checks that Feast's online features match the offline computation, forecasts with the champion and writes the results. FastAPI (`/forecast`, `/stress`, `/explain`, `/model`, `/backtest`) and the Streamlit dashboard read them, each in its own Docker image for Hugging Face Spaces.
+
+**Cloud design.** `infra/terraform` describes the same system on AWS (S3 data lake, ECR, ECS Fargate on an EventBridge schedule, App Runner for the API, CloudWatch, IAM, a budget alarm). It passes `terraform validate` in CI and is deliberately not applied, so it costs nothing.
+
+## Beyond the basics
+
+- **Adaptive Conformal Inference** next to CQR, which holds coverage when the error level shifts, as in a heat wave.
+- **Event-based evaluation:** can the forecast warn about ERCOT conservation days 6, 12 and 24 hours ahead, and how many false alarms does that cost?
+- **Feast parity check** on every live run: online features must match the offline computation.
+- **Archived weather forecasts** in backtests to avoid hindsight bias.
+- **Budget guardrail:** scheduled jobs only run when the repository variable `LIVE_ENABLED` is `true`.
+
+## Run it
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt          # train + serve + tests
+pytest && ruff check .
+
+python scripts/backfill.py --start-year 2019  # needs requirements-live.txt (gridstatus)
+python scripts/train.py --stage all --trials 30
+python scripts/results_md.py                  # writes docs/RESULTS.md
+
+docker compose up                             # API on :8000, dashboard on :8501
+```
+
+`requirements-live.txt` (gridstatus, plotly 6) and `requirements-train.txt` (Evidently, plotly 5) are kept apart because the two libraries need different plotly versions.
+
+## Repository layout
+
+```
+src/gridstress/     ingestion, validation, cleaning, features, models, conformal, backtest,
+                    events, explain, registry, monitoring, feature store, live job
+scripts/            backfill, train, live, monitor, results_md
+api/ dashboard/     FastAPI service and Streamlit app
+feature_repo/       Feast definitions
+infra/terraform/    AWS design (not applied)
+.github/workflows/  ci, backfill, live, retrain
+tests/              unit and end-to-end tests on synthetic data
+```
+
+## Limits worth knowing
+
+- Training demand is EIA-930's ERCOT series. ERCOT's live load can differ slightly from it.
+- Winter Storm Uri (Feb 2021) predates Open-Meteo's archived forecasts, so that window is scored with observed weather and is flagged in the results.
+- Archived weather forecasts are short-lead, so day-ahead skill in the backtest may be slightly optimistic.
+- Demand during Uri was cut by outages. The model forecasts served demand, which then understates what Texans wanted to use.
+- Stress probability uses ERCOT's capacity forecast as given. Unexpected plant outages are not modeled.
+
+## Data and credits
+
+EIA-930 (U.S. Energy Information Administration), ERCOT public data via gridstatus, Open-Meteo (CC BY 4.0, ERA5 from Copernicus/ECMWF). Thresholds from ERCOT's published notification procedures.

@@ -213,6 +213,7 @@ def stage_final(hourly: pd.DataFrame) -> dict:
         shutil.rmtree(champ_dir, ignore_errors=True)
         shutil.copytree(out_dir, champ_dir)
     REPORT_DIR.mkdir(exist_ok=True)
+    imp.to_csv(REPORT_DIR / "shap_importance.csv", index=False)
     (REPORT_DIR / "last_training.json").write_text(json.dumps(meta, indent=2, default=str))
     log.info("final: %s", json.dumps(decision))
     return meta
