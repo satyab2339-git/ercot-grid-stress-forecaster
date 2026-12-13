@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from ..config import WEATHER_POINTS, WEATHER_VARS
+from ..config import RAW_DIR, WEATHER_POINTS, WEATHER_VARS
 
 log = logging.getLogger(__name__)
 
@@ -87,11 +87,22 @@ def fetch_chunked(kind: str, start: str, end: str, months: int = 3) -> pd.DataFr
         + [e for e in edges if e > pd.Timestamp(start)]
         + [pd.Timestamp(end) + pd.Timedelta(days=1)]
     )
+    cache = RAW_DIR / "openmeteo" / kind
+    cache.mkdir(parents=True, exist_ok=True)
+    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
     out = []
     for a, b in zip(edges[:-1], edges[1:], strict=False):
         b_incl = (b - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+        f = cache / f"{a:%Y%m%d}_{b_incl.replace('-', '')}.parquet"
+        # Finished chunks are cached, so a run cut off by a timeout resumes where it stopped.
+        if f.exists():
+            out.append(pd.read_parquet(f))
+            continue
         log.info("Open-Meteo %s %s..%s", kind, a.date(), b_incl)
-        out.append(fetch_points(kind, a.strftime("%Y-%m-%d"), b_incl))
+        chunk = fetch_points(kind, a.strftime("%Y-%m-%d"), b_incl)
+        if pd.Timestamp(b_incl) < today - pd.Timedelta(days=7):  # recent chunks may still be revised
+            chunk.to_parquet(f, index=False)
+        out.append(chunk)
         time.sleep(5)
     df = pd.concat(out, ignore_index=True)
     return df.drop_duplicates(["time", "point"]).reset_index(drop=True)
