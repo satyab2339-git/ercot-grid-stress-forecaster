@@ -33,7 +33,7 @@ def _request(url: str, params: dict, retries: int = 6) -> dict:
     last: Exception | None = None
     for attempt in range(retries):
         try:
-            r = requests.get(url, params=params, timeout=300)
+            r = requests.get(url, params=params, timeout=120)
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"HTTP {r.status_code}", response=r)
             r.raise_for_status()
@@ -103,7 +103,7 @@ def fetch_chunked(kind: str, start: str, end: str, months: int = 3) -> pd.DataFr
         if pd.Timestamp(b_incl) < today - pd.Timedelta(days=7):  # recent chunks may still be revised
             chunk.to_parquet(f, index=False)
         out.append(chunk)
-        time.sleep(5)
+        time.sleep(35)  # back-to-back calls tend to stall on the free API; a pause avoids that
     df = pd.concat(out, ignore_index=True)
     return df.drop_duplicates(["time", "point"]).reset_index(drop=True)
 
