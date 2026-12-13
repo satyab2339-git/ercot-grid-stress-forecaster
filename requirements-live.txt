@@ -1,0 +1,5 @@
+-r requirements.txt
+# live ERCOT data; gridstatus needs plotly 6, so it lives apart from evidently (plotly < 6)
+gridstatus==0.37.0
+feast==0.69.0
+shap==0.54.1
