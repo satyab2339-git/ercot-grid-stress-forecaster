@@ -57,17 +57,43 @@ def calendar(index: pd.DatetimeIndex) -> pd.DataFrame:
     )
 
 
-def prepare_hourly(grid: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
-    """Join grid and weather on a complete hourly UTC index and fill short gaps."""
+def prepare_hourly(grid: pd.DataFrame, weather: pd.DataFrame, until: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Join grid and weather on a complete hourly UTC index and fill short gaps.
+
+    `until` extends the index past the last observation so that future hours carry the
+    weather forecast (needed for live inference).
+    """
     g = grid.set_index("time") if "time" in grid else grid
-    full = pd.date_range(g.index.min(), g.index.max(), freq="h", tz="UTC")
+    end = max(g.index.max(), until) if until is not None else g.index.max()
+    full = pd.date_range(g.index.min(), end, freq="h", tz="UTC")
     g = g.reindex(full)
     for c in ("demand_mw", "wind_mw", "solar_mw", "demand_forecast_mw"):
         if c in g:
-            g[c] = g[c].interpolate(limit=3)
+            g[c] = g[c].interpolate(limit=3, limit_area="inside")
     g["net_load_mw"] = g["demand_mw"] - g["wind_mw"].fillna(0) - g["solar_mw"].fillna(0)
     w = weather.reindex(full).interpolate(limit=6)
     return g.join(w, how="left")
+
+
+ORIGIN_FEATURES = (
+    "y_lag0", "y_lag1", "y_lag2", "y_lag3", "y_lag6", "y_lag12", "y_lag23",
+    "y_roll24_mean", "y_roll24_max", "y_roll168_mean", "y_diff24", "temp_at_origin",
+)
+
+
+def origin_features(hourly: pd.DataFrame, target: str = "demand_mw") -> pd.DataFrame:
+    """Features known at the forecast origin. Also the source table of the Feast feature view."""
+    y = hourly[target]
+    o = pd.DataFrame(index=hourly.index)
+    o["y_lag0"] = y
+    for k in (1, 2, 3, 6, 12, 23):
+        o[f"y_lag{k}"] = y.shift(k)
+    o["y_roll24_mean"] = y.rolling(24, min_periods=20).mean()
+    o["y_roll24_max"] = y.rolling(24, min_periods=20).max()
+    o["y_roll168_mean"] = y.rolling(168, min_periods=150).mean()
+    o["y_diff24"] = y - y.shift(24)
+    o["temp_at_origin"] = hourly["temperature_2m_wavg"] if "temperature_2m_wavg" in hourly else np.nan
+    return o
 
 
 def make_supervised(
@@ -83,17 +109,7 @@ def make_supervised(
         origins = hourly.index[hourly[target].notna()]
     origins = origins[origins >= hourly.index.min() + pd.Timedelta(hours=168)]
 
-    # origin-level features, computed once
-    o = pd.DataFrame(index=hourly.index)
-    o["y_lag0"] = y
-    for k in (1, 2, 3, 6, 12, 23):
-        o[f"y_lag{k}"] = y.shift(k)
-    o["y_roll24_mean"] = y.rolling(24, min_periods=20).mean()
-    o["y_roll24_max"] = y.rolling(24, min_periods=20).max()
-    o["y_roll168_mean"] = y.rolling(168, min_periods=150).mean()
-    o["y_diff24"] = y - y.shift(24)
-    o["temp_at_origin"] = hourly.get("temperature_2m_wavg")
-    o = o.loc[origins]
+    o = origin_features(hourly, target).loc[origins]
 
     cal = calendar(hourly.index)
     wcols = [c for c in WEATHER_FEATURES if c in hourly]

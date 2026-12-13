@@ -29,8 +29,9 @@ jobs:
           HF_DATASET_REPO: ${{ vars.HF_DATASET_REPO }}
         run: python scripts/backfill.py --start-year ${{ inputs.start_year }} ${{ inputs.skip && format('--skip {0}', inputs.skip) || '' }}
       - name: Publish to data branch
+        if: always()
         run: |
-          mkdir -p /tmp/out && cp -r data/curated data/backfill_report.json /tmp/out/
+          mkdir -p /tmp/out && cp -r data/curated /tmp/out/ && (cp data/backfill_report.json /tmp/out/ || true)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin data || true

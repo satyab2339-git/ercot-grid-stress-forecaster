@@ -28,16 +28,22 @@ ENDPOINTS = {
 }
 
 
-def _request(url: str, params: dict, retries: int = 4) -> dict:
+def _request(url: str, params: dict, retries: int = 6) -> dict:
+    """GET with backoff on timeouts, rate limits (429) and server errors."""
+    last: Exception | None = None
     for attempt in range(retries):
-        r = requests.get(url, params=params, timeout=120)
-        if r.status_code == 429 or r.status_code >= 500:
-            time.sleep(10 * (attempt + 1))
-            continue
-        r.raise_for_status()
-        return r.json()
-    r.raise_for_status()
-    return {}
+        try:
+            r = requests.get(url, params=params, timeout=300)
+            if r.status_code == 429 or r.status_code >= 500:
+                raise requests.HTTPError(f"HTTP {r.status_code}", response=r)
+            r.raise_for_status()
+            return r.json()
+        except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as exc:
+            last = exc
+            wait = 30 * (attempt + 1)
+            log.warning("Open-Meteo attempt %d failed (%s); retrying in %ss", attempt + 1, exc, wait)
+            time.sleep(wait)
+    raise RuntimeError(f"Open-Meteo request failed after {retries} attempts") from last
 
 
 def fetch_points(
@@ -73,7 +79,7 @@ def fetch_points(
     return pd.concat(frames, ignore_index=True)
 
 
-def fetch_chunked(kind: str, start: str, end: str, months: int = 6) -> pd.DataFrame:
+def fetch_chunked(kind: str, start: str, end: str, months: int = 3) -> pd.DataFrame:
     """Long date ranges in chunks to stay friendly with the free API."""
     edges = pd.date_range(start, end, freq=f"{months}MS").tolist()
     edges = [pd.Timestamp(start)] + [e for e in edges if e > pd.Timestamp(start)] + [
@@ -84,7 +90,7 @@ def fetch_chunked(kind: str, start: str, end: str, months: int = 6) -> pd.DataFr
         b_incl = (b - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
         log.info("Open-Meteo %s %s..%s", kind, a.date(), b_incl)
         out.append(fetch_points(kind, a.strftime("%Y-%m-%d"), b_incl))
-        time.sleep(2)
+        time.sleep(5)
     df = pd.concat(out, ignore_index=True)
     return df.drop_duplicates(["time", "point"]).reset_index(drop=True)
 

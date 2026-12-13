@@ -51,7 +51,7 @@ def main() -> None:
         end = (today - pd.Timedelta(days=1)).strftime("%Y-%m-%d")
         w = weather.to_wide(weather.fetch_chunked("historical_forecast", "2022-01-01", end, months=3))
         validation.validate_weather(w)
-        storage.write(w, "weather_hist_forecast")
+        storage.write(w, "weather_hist_forecast")  # written before prices, so a later failure keeps it
         report["weather_hist_forecast"] = {"rows": len(w), "start": str(w.index.min()), "end": str(w.index.max())}
 
     if "prices" not in args.skip:
