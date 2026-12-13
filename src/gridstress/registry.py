@@ -21,6 +21,14 @@ log = logging.getLogger(__name__)
 MODEL_NAME = "ercot-demand-forecaster"
 
 
+class _nullctx:
+    def __enter__(self):
+        return None
+
+    def __exit__(self, *exc):
+        return False
+
+
 class ForecasterModel(mlflow.pyfunc.PythonModel):
     """pyfunc wrapper so any MLflow consumer can load the packaged forecaster."""
 
@@ -47,7 +55,9 @@ def client() -> MlflowClient:
 
 def register(run_id: str, model_dir: Path, holdout: dict) -> int:
     mlflow.set_tracking_uri(MLFLOW_URI)
-    with mlflow.start_run(run_id=run_id):
+    active = mlflow.active_run()
+    ctx = mlflow.start_run(run_id=run_id) if active is None or active.info.run_id != run_id else _nullctx()
+    with ctx:
         info = mlflow.pyfunc.log_model(
             name="forecaster",
             python_model=ForecasterModel(),
