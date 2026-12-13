@@ -42,6 +42,19 @@ def _pick(columns: list[str], pattern: str) -> str | None:
     return adjusted[0] if adjusted else hits[0]
 
 
+def _variants(columns: list[str], fuel: str) -> list[str]:
+    """Columns for every variant of one fuel, one per variant, preferring the adjusted series."""
+    base: dict[str, list[str]] = {}
+    for c in columns:
+        low = c.strip().lower()
+        if re.match(rf"^net generation \(mw\) from {fuel}\b", low) and not re.match(
+            rf"^net generation \(mw\) from {fuel}( \((adjusted|imputed)\))?$", low
+        ):
+            key = re.sub(r"\s*\((adjusted|imputed)\)\s*$", "", low)
+            base.setdefault(key, []).append(c)
+    return [next((c for c in cs if "adjusted" in c.lower()), cs[0]) for cs in base.values()]
+
+
 def parse_balance_csv(text: str, ba: str = "ERCO") -> pd.DataFrame:
     """Parse one EIA-930 balance CSV into an hourly UTC frame for one balancing authority."""
     df = pd.read_csv(io.StringIO(text), low_memory=False, thousands=",")
@@ -55,6 +68,19 @@ def parse_balance_csv(text: str, ba: str = "ERCO") -> pd.DataFrame:
     for name, pat in PATTERNS.items():
         col = _pick(list(df.columns), pat)
         out[name] = pd.to_numeric(df[col], errors="coerce").to_numpy() if col else float("nan")
+    # Since mid-2024 EIA splits wind and solar into variants (with or without integrated
+    # battery storage). When the plain column is gone, add up the variants instead.
+    for name, fuel in (("wind_mw", "wind"), ("solar_mw", "solar")):
+        if out[name].notna().all():
+            continue
+        variants = _variants(list(df.columns), fuel)
+        if variants:
+            vals = df[variants].apply(pd.to_numeric, errors="coerce").sum(axis=1, min_count=1).to_numpy()
+            out[name] = out[name].fillna(pd.Series(vals, index=out.index))
+            log.info("%s filled from EIA variant columns: %s", name, variants)
+        elif out[name].isna().all():
+            gen = [c for c in df.columns if c.lower().startswith("net generation")]
+            log.warning("no %s column; generation columns are: %s", fuel, gen)
     # time = start of the hour (UTC); EIA labels the end of the hour.
     return out.sort_values("time").drop_duplicates("time").reset_index(drop=True)
 

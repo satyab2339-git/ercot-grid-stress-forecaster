@@ -70,3 +70,20 @@ def test_weather_wide_and_contract():
     assert np.allclose(wide["temperature_2m_wavg"], 10.0)
     assert np.allclose(wide["hdd"], 8.3)
     validation.validate_weather(wide)
+
+
+def test_eia_sums_split_wind_and_solar_columns():
+    from gridstress.ingest import eia930
+
+    csv = (
+        "Balancing Authority,UTC Time at End of Hour,Demand (MW),Net Generation (MW) from Solar (Adjusted),"
+        "Net Generation (MW) from Solar with Integrated Battery Storage (Adjusted),"
+        "Net Generation (MW) from Solar without Integrated Battery Storage (Adjusted),"
+        "Net Generation (MW) from Solar without Integrated Battery Storage,"
+        "Net Generation (MW) from Wind without Integrated Battery Storage (Adjusted)\n"
+        'ERCO,07/01/2025 1:00:00 AM,"50,000",,100,"1,000",999,"20,000"\n'
+        'ERCO,07/01/2025 2:00:00 AM,"51,000",700,,,,"21,000"\n'
+    )
+    out = eia930.parse_balance_csv(csv)
+    assert out.solar_mw.tolist() == [1100.0, 700.0]  # adjusted variants added, plain value kept
+    assert out.wind_mw.tolist() == [20000.0, 21000.0]
