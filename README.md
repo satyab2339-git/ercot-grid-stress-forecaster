@@ -74,9 +74,11 @@ flowchart LR
 **No weather leakage.** Training uses observed weather, but backtests from 2022 on use Open-Meteo's archived forecasts, the forecasts as they were issued. A model scored with perfect hindsight weather looks better than it will be live.
 
 **Models.** Both forecast all 24 horizons at once from each forecast hour.
-- LightGBM, one model per quantile (10th, 50th, 90th), with horizon as a feature, tuned with Optuna and tracked in MLflow.
+- LightGBM, one model per quantile (10th, 50th, 90th), with horizon as a feature, tuned with Optuna and tracked in MLflow. Texas demand grows a few percent a year and trees cannot predict above what they have seen, so the target and every demand input are divided by the past year's average demand at the forecast hour and scaled back afterwards. Before this, the model ran about 2,500 MW low through the August 2023 heat wave.
 - N-BEATSx in PyTorch: one week of history, weather and calendar inputs, monotone quantile heads, pinball loss.
 - ERCOT's own day-ahead forecast is kept out of the features and used only as a benchmark, so the comparison is fair.
+
+**Clean training data.** During Winter Storm Uri, ERCOT cut up to about 20 GW of load in rotating outages, so recorded demand is not what Texans wanted to use. Those hours are dropped from training, along with rows whose inputs include them, but kept in the Uri test window.
 
 **Honest backtests.** Rolling-origin backtests over 13 test windows across every season, including Winter Storm Uri (Feb 2021), the August 2023 heat wave and Winter Storm Heather (Jan 2024). Each window has its own train, validation and calibration periods with 24-hour gaps, so nothing from the test period leaks in. Every model is scored against ERCOT's forecast and two naive baselines.
 
@@ -92,6 +94,8 @@ flowchart LR
 
 ## Beyond the basics
 
+- **Level scaling** by past-year demand, so the trees handle load growth and record peaks.
+- **Load-shed hours removed** from training (Winter Storm Uri).
 - **Adaptive Conformal Inference** next to CQR, which holds coverage when the error level shifts, as in a heat wave.
 - **Event-based evaluation:** can the forecast warn about ERCOT conservation days 6, 12 and 24 hours ahead, and how many false alarms does that cost?
 - **Feast parity check** on every live run: online features must match the offline computation.
@@ -134,6 +138,7 @@ tests/              unit and end-to-end tests on synthetic data
 - Archived weather forecasts are short-lead, so day-ahead skill in the backtest may be slightly optimistic.
 - Demand during Uri was cut by outages. The model forecasts served demand, which then understates what Texans wanted to use.
 - Stress probability uses ERCOT's capacity forecast as given. Unexpected plant outages are not modeled.
+- LightGBM settings were tuned once on February to April 2024 and then used in every test window, including earlier ones. Each window's model is still trained only on data before it.
 
 ## Data and credits
 
