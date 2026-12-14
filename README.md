@@ -135,16 +135,23 @@ docker compose up                             # API on :8000, dashboard on :8501
 
 `requirements-live.txt` (gridstatus, plotly 6) and `requirements-train.txt` (Evidently, plotly 5) are kept apart because the two libraries need different plotly versions.
 
+### Deploy the free demo
+
+1. Create a Hugging Face write token and add it to the GitHub repo as the secret `HF_TOKEN`.
+2. Add the repository variable `HF_DATASET_REPO`, for example `your-name/ercot-grid-stress-data`.
+3. Run the **deploy** workflow by hand with `public` ticked. It uploads the data, the champion model and the reports to that dataset and creates two Docker Spaces, `ercot-grid-stress-api` and `ercot-grid-stress-dashboard`.
+4. Set the repository variable `LIVE_ENABLED` to `true` to start the 15-minute refresh and the weekly retrain.
+
 ## Repository layout
 
 ```
 src/gridstress/     ingestion, validation, cleaning, features, models, conformal, backtest,
                     events, explain, registry, monitoring, feature store, live job
-scripts/            backfill, train, live, monitor, results_md
+scripts/            backfill, train, live, monitor, results_md, deploy_spaces
 api/ dashboard/     FastAPI service and Streamlit app
 feature_repo/       Feast definitions
 infra/terraform/    AWS design (not applied)
-.github/workflows/  ci, backfill, live, retrain
+.github/workflows/  ci, backfill, live, retrain, deploy
 tests/              unit and end-to-end tests on synthetic data
 ```
 
