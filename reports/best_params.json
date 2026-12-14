@@ -1,0 +1,15 @@
+{
+  "params": {
+    "learning_rate": 0.025775948454883627,
+    "num_leaves": 38,
+    "min_data_in_leaf": 371,
+    "feature_fraction": 0.9466542450413515,
+    "bagging_fraction": 0.5255093600597429,
+    "bagging_freq": 1,
+    "lambda_l2": 4.226644797285187,
+    "max_bin": 255
+  },
+  "val_mae": 715.139417661625,
+  "default_val_mae": 734.8256996640368,
+  "trials": 30
+}

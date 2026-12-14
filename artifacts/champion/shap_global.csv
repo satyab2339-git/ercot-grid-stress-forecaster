@@ -1,0 +1,16 @@
+feature,mean_abs_shap_mw,label
+y_same_hour_yday,5783.01436928768,Demand same hour yesterday
+wx_cdd,1218.4654054469022,Cooling demand (degrees above 65F)
+hour,1006.2934538355589,Hour of day
+wx_temperature_2m_wavg,715.7447072367399,Forecast temperature (load-weighted)
+wx_temperature_2m_dallas,561.2402380143488,Dallas temperature
+wx_temp_change_24h,522.7784129446203,Temperature change vs yesterday
+wx_apparent_temperature_wavg,427.2467091855077,Forecast feels-like temperature
+dow,350.6930044658465,Day of week
+is_weekend,316.2759682587572,Weekend
+y_diff24,314.9097482643427,Change vs 24h ago
+wx_temperature_2m_houston,270.0937424089829,Houston temperature
+y_same_hour_lastweek,258.7090638214674,Demand same hour last week
+wx_wind100_west,216.8804285278093,West Texas wind speed
+wx_relative_humidity_2m_wavg,148.8917233315762,Forecast humidity
+month,121.16560014679331,Month
