@@ -134,7 +134,11 @@ def stage_backtest(
     summary.to_csv(REPORT_DIR / "backtest_summary.csv", index=False)
     backtest.by_horizon(preds).to_csv(REPORT_DIR / "backtest_by_horizon.csv", index=False)
 
-    ev_cols = {"ERCOT day-ahead": "ercot_forecast", "Naive (yesterday)": "naive24", "Actual demand (ceiling)": "y"}
+    ev_cols = {
+        "ERCOT day-ahead": "ercot_forecast",
+        "Naive (yesterday)": "naive24",
+        "Actual demand (perfect forecast)": "y",
+    }
     evs = []
     for model, g in preds.groupby("model"):
         e = events.evaluate(g, hourly[TARGET], {model: "q50", **(ev_cols if model == models[0] else {})})

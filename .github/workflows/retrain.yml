@@ -48,5 +48,5 @@ jobs:
           cd state
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f artifacts reports mlflow.db data/curated 2>/dev/null || true
+          for p in artifacts reports mlflow.db data/curated; do if [ -e "$p" ]; then git add -f "$p"; fi; done
           git commit -qm "retrain $(date -u +%FT%TZ)" && git push || echo "no change"

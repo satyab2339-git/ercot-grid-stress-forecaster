@@ -3,7 +3,24 @@
 Forecasts Texas (ERCOT) electricity demand 1 to 24 hours ahead with calibrated uncertainty, and turns it into the probability that the grid falls into one of ERCOT's own emergency levels. It runs on live ERCOT and weather data, retrains itself weekly, and costs nothing to run.
 
 <!-- RESULTS:START -->
-Results are filled in from `docs/RESULTS.md` after the first full training run.
+## Results (measured, not projected)
+
+Rolling backtest over 13 test windows from 2021 to 2026, each trained only on data before it: 200,760 hourly forecasts per model, 1 to 24 hours ahead. Full tables are in [docs/RESULTS.md](docs/RESULTS.md), generated from `reports/` by `scripts/results_md.py`.
+
+| | Error (MAE) | vs ERCOT's own day-ahead forecast |
+|---|---|---|
+| LightGBM quantile, all hours ahead | **1,186 MW** (2.15%) | 1,577 MW, so **25% lower**; better in 11 of 13 windows |
+| LightGBM, 24 hours ahead only (the fair day-ahead comparison) | 1,261 MW | 1,582 MW, so 20% lower |
+| Average of LightGBM and N-BEATSx, mean over the 12 windows without Uri | 991 MW | 1,339 MW, so 26% lower |
+| Naive "same hour yesterday" | 2,664 MW | |
+
+- **Freezes:** in Winter Storm Heather (Jan 2024) the model average was off by 1,242 MW against ERCOT's 2,010 MW. In Winter Storm Elliott (Dec 2022) LightGBM was at 1,554 MW against 2,159 MW.
+- **Heat wave:** in August 2023 ERCOT's forecast was slightly better (1,078 MW against LightGBM's 1,116 MW).
+- **Uncertainty:** raw LightGBM 80% bands held only 69.6% of actual values. Adaptive conformal inference brought that to 80.2%, on the 80% target. Plain split conformal (CQR) reached 76.3%, most likely because its calibration window comes before each storm.
+- **The PyTorch model** (N-BEATSx) is weaker on its own (1,537 MW) but beat LightGBM in three windows, including the January 2024 freeze and January 2025. Its errors differ from LightGBM's, so the average of the two is the most accurate of the three models in 8 of 13 windows.
+- **Tuning:** 30 Optuna trials lowered validation error 2.7% against default settings.
+- **Most recent two weeks** (the registry's holdout, Nov 28 to Dec 12, 2026): ERCOT's forecast was better, 582 MW against 873 MW. ERCOT also won the February 2026 window, so I treat recent winter weeks as the model's weakest spot.
+- **Early warning:** even perfect knowledge of demand would have flagged only 10 of the 19 days ERCOT asked Texans to conserve power, because many were caused by low wind or plant outages. That is why the live stress probability combines the demand forecast with ERCOT's available-capacity forecast instead of using demand alone.
 <!-- RESULTS:END -->
 
 ## What "grid stress" means here
@@ -86,7 +103,7 @@ flowchart LR
 
 **Explanations.** SHAP on the LightGBM median model, globally and for the peak hour of each live forecast (for example "temperature at the target hour +2,100 MW").
 
-**Registry and retraining.** Each weekly run trains a challenger, scores it and the current champion on the same 14-day holdout, and registers it in MLflow. It is promoted to the `champion` alias only if its error is lower and its coverage is within 5 points of 80%. Evidently compares the last week's inputs with the same season last year. Drift or live error above 1.3 times the backtest error is logged as a reason to retrain.
+**Registry and retraining.** Each weekly run trains a challenger, scores it and the current champion on the same 14-day holdout, and registers it in MLflow. It is promoted to the `champion` alias only if its error is lower and its coverage is within 5 points of 80%. Evidently compares the last week's inputs with the same season last year. Drift or live error above 1.3 times the backtest error is logged as a reason to retrain. On GitHub Actions the MLflow database (`mlflow.db`) and the `champion` artifacts are saved to the `data` branch between runs; the run folders under `mlruns/` are not kept, and serving only loads `artifacts/champion`.
 
 **Serving.** The live job runs every 15 minutes: it pulls ERCOT and weather, validates them, checks that Feast's online features match the offline computation, forecasts with the champion and writes the results. FastAPI (`/forecast`, `/stress`, `/explain`, `/model`, `/backtest`) and the Streamlit dashboard read them, each in its own Docker image for Hugging Face Spaces.
 

@@ -12,3 +12,4 @@ feature_repo/data/
 .pytest_cache/
 .ruff_cache/
 *.egg-info/
+reports/*.parquet

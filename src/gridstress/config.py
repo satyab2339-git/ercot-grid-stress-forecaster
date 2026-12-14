@@ -63,8 +63,7 @@ WEATHER_VARS = (
 EEA_THRESHOLDS_MW = {"EEA1": 2500.0, "EEA2": 2000.0, "EEA3": 1500.0}
 
 # ERCOT's public list of conservation requests ("Use of Energy Conservation", ERCOT 2024),
-# restricted to the period our data covers. Feb 2021 (Winter Storm Uri) escalated to EEA3,
-# Sep 6 2023 escalated to EEA2.
+# restricted to the period our data covers (checked against that document, Dec 2026).
 ERCOT_CONSERVATION_DAYS = (
     "2019-08-13",
     "2019-08-15",
