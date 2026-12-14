@@ -1,5 +1,5 @@
 {
-  "trained_at": "2026-12-14T00:39:42.204150+00:00",
+  "trained_at": "2026-12-14T01:24:11.997952+00:00",
   "train_end": "2026-09-22 04:00:00+00:00",
   "holdout": {
     "holdout_mae": 872.6733574041143,
@@ -8,11 +8,16 @@
     "holdout_ercot_mae": 581.8826904296875,
     "holdout_window": "2026-11-28 05:00..2026-12-12 05:00"
   },
-  "champion_holdout": null,
+  "champion_holdout": {
+    "holdout_mae": 872.6733574041143,
+    "holdout_mape": 1.7032932702841315,
+    "holdout_cov80": 0.8191147378832839,
+    "holdout_ercot_mae": 581.8826904296875
+  },
   "decision": {
-    "promoted": true,
-    "reason": "no champion yet",
-    "version": 1
+    "promoted": false,
+    "reason": "challenger MAE 873 vs champion 873 MW, coverage 0.819",
+    "version": 2
   },
   "params": {
     "learning_rate": 0.025775948454883627,

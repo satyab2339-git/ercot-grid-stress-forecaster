@@ -63,6 +63,32 @@ def overall(summary: pd.DataFrame) -> str:
     return table(pd.DataFrame(lines))
 
 
+def headline(summary: pd.DataFrame, skip: str = "Uri") -> str:
+    """Per-model average over windows, with and without the load-shed storm, and wins vs ERCOT."""
+    f = summary[summary.fold != "ALL"]
+    rows = []
+    for model, g in f.groupby("model"):
+        rest = g[~g.fold.str.contains(skip)]
+        rows.append(
+            {
+                "Forecaster": NAMES.get(model, model),
+                "Windows where it beats ERCOT": f"{int((g.model_mae < g.ercot_mae).sum())} of {len(g)}",
+                "Mean window MAE (MW)": _mw(g.model_mae.mean()),
+                f"Without {skip} (MW)": _mw(rest.model_mae.mean()),
+            }
+        )
+    e = f.groupby("fold").ercot_mae.first()
+    rows.append(
+        {
+            "Forecaster": "ERCOT day-ahead forecast",
+            "Windows where it beats ERCOT": "",
+            "Mean window MAE (MW)": _mw(e.mean()),
+            f"Without {skip} (MW)": _mw(e[~e.index.str.contains(skip)].mean()),
+        }
+    )
+    return table(pd.DataFrame(rows))
+
+
 def per_fold(summary: pd.DataFrame) -> str:
     f = summary[summary.fold != "ALL"]
     wide = f.pivot_table(index="fold", columns="model", values="model_mae")
@@ -90,6 +116,7 @@ def horizons(by_h: pd.DataFrame) -> str:
 
 def events(ev: pd.DataFrame) -> str:
     e = ev.copy()
+    e["forecaster"] = e["forecaster"].map(lambda x: NAMES.get(x, x))
     e["Recall"] = e.apply(lambda r: f"{r.events_warned}/{r.event_days}", axis=1)
     e["False warnings"] = e.apply(lambda r: f"{r.false_warnings}/{r.other_days}", axis=1)
     e = e.rename(columns={"forecaster": "Forecaster", "lead_h": "Lead (h)"})
@@ -117,6 +144,11 @@ def main() -> None:
         "",
         overall(summary),
         "",
+        "Winter Storm Uri is special: ERCOT cut load in rotating outages, and that window is scored with",
+        "observed weather because archived forecasts start in 2022. Averages with and without it:",
+        "",
+        headline(summary),
+        "",
         "### By test window",
         "",
         per_fold(summary),
@@ -130,8 +162,10 @@ def main() -> None:
         parts += [
             "## Early warning of ERCOT conservation days",
             "",
-            "A day is flagged when the forecast daily peak passes that month's 95th-percentile peak from earlier years.",
-            "Event days are the days ERCOT itself asked Texans to conserve power.",
+            "A day is flagged when the forecast daily peak, divided by the past year's average demand, passes the",
+            "95th percentile of that ratio for the same month in earlier years. Event days are the days ERCOT asked",
+            "Texans to conserve power. Actual demand is the ceiling for any demand forecast: many conservation",
+            "days were caused by low wind or plant outages, not record demand.",
             "",
             events(pd.read_csv(rep / "events_summary.csv")),
             "",

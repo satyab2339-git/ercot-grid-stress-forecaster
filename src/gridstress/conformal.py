@@ -56,23 +56,23 @@ def aci_intervals(
         g = g.reset_index(drop=True)
         scores = list(cal_scores.get(int(h), np.array([0.0])))
         a_t = alpha
-        pending: list[tuple[int, float]] = []  # (index when realised, miss indicator)
-        widths, covered = [], []
+        # (index when realised, miss indicator, nonconformity score)
+        pending: list[tuple[int, float, float]] = []
+        widths = []
         for i, row in g.iterrows():
-            # apply updates whose outcomes are known by now (h steps later)
-            ready = [m for m in pending if m[0] <= i]
-            for _, miss in ready:
+            # use only outcomes known by now: the forecast from origin j is realised at j + h
+            for _, miss, score in [m for m in pending if m[0] <= i]:
                 a_t = a_t + gamma * (alpha - miss)
+                scores.append(score)
             pending = [m for m in pending if m[0] > i]
+            scores = scores[-2000:]
             level = float(np.clip(1 - a_t, 0.0, 1.0))
             qhat = np.quantile(scores, level) if level < 1 else np.max(scores) * 1.5
             low, up = row[lo] - qhat, row[hi] + qhat
             miss = float(not (low <= row["y"] <= up))
             widths.append((low, up))
-            covered.append(1 - miss)
-            pending.append((i + int(h), miss))
-            scores.append(cqr_scores(np.array([row["y"]]), np.array([row[lo]]), np.array([row[hi]]))[0])
-            scores = scores[-2000:]
+            score = cqr_scores(np.array([row["y"]]), np.array([row[lo]]), np.array([row[hi]]))[0]
+            pending.append((i + int(h), miss, score))
         g["aci_lo"] = [w[0] for w in widths]
         g["aci_hi"] = [w[1] for w in widths]
         out.append(g)

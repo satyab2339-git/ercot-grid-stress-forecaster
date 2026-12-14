@@ -40,3 +40,18 @@ def test_aci_tracks_coverage_under_shift():
     cov_aci = conformal.coverage(aci["y"], aci["aci_lo"], aci["aci_hi"])
     assert cov_aci > cov_cqr
     assert abs(cov_aci - 0.8) < 0.05
+
+
+def test_aci_uses_no_future_outcomes():
+    """An interval issued at origin i may only depend on outcomes realised by then (j + h <= i)."""
+    rng = np.random.default_rng(1)
+    n, h = 300, 6
+    df = pd.DataFrame({"origin": range(n), "h": h, 0.1: -1.0, 0.9: 1.0, "y": rng.normal(0, 1.5, n)})
+    cal = {h: np.abs(rng.normal(0, 1, 200))}
+    base = conformal.aci_intervals(df, cal)
+    k = 200  # change outcomes from origin k on; intervals up to k + h must not move
+    df2 = df.copy()
+    df2.loc[k:, "y"] += 50.0
+    moved = conformal.aci_intervals(df2, cal)
+    np.testing.assert_allclose(base.loc[: k + h - 1, "aci_lo"], moved.loc[: k + h - 1, "aci_lo"])
+    assert not np.allclose(base.loc[k + h :, "aci_lo"], moved.loc[k + h :, "aci_lo"])
