@@ -48,3 +48,18 @@ def test_nbeats_trains_and_predicts(hourly, tmp_path):
     m.save(tmp_path)
     p2 = NBeatsForecaster.load(tmp_path).predict(hourly, idx[1100:1110])
     assert np.allclose(p[0.5], p2[0.5], rtol=1e-4)
+
+
+def test_ensemble_averages_shared_forecasts():
+    from gridstress.backtest import ensemble_raw
+
+    def part(shift, n):
+        t = pd.DataFrame({"origin": range(n), "h": 1, "y": 100.0})
+        c = t.copy()
+        for f in (t, c):
+            f[0.1], f[0.5], f[0.9] = 90.0 + shift, 100.0 + shift, 110.0 + shift
+        return t, c
+
+    test, cal = ensemble_raw([part(0, 5), part(10, 4)])
+    assert len(test) == 4 and len(cal) == 4  # only forecasts both models made
+    assert (test[0.5] == 105.0).all() and (cal[0.9] == 115.0).all()

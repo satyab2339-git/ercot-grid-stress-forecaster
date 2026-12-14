@@ -78,6 +78,14 @@ def _baselines(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def run_lgbm_fold(hourly: pd.DataFrame, fold: Fold, params: dict, target: str, train_stride: int = 2) -> pd.DataFrame:
+    test, cal = lgbm_raw(hourly, fold, params, target, train_stride)
+    return _finish(test, cal, fold, "lightgbm")
+
+
+def lgbm_raw(
+    hourly: pd.DataFrame, fold: Fold, params: dict, target: str, train_stride: int = 2
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Raw quantile forecasts on the test and calibration origins, before conformal steps."""
     idx = hourly.index[hourly[target].notna()]
     tr, va, ca, te = split_origins(idx, fold)
     tr = tr[::train_stride]
@@ -95,10 +103,15 @@ def run_lgbm_fold(hourly: pd.DataFrame, fold: Fold, params: dict, target: str, t
         ],
         axis=1,
     )
-    return _finish(test, cal, fold, "lightgbm")
+    return test, cal
 
 
-def run_nbeats_fold(hourly: pd.DataFrame, fold: Fold, target: str, epochs: int = 30) -> pd.DataFrame:
+def run_nbeats_fold(hourly: pd.DataFrame, fold: Fold, target: str, epochs: int = 60) -> pd.DataFrame:
+    test, cal = nbeats_raw(hourly, fold, target, epochs)
+    return _finish(test, cal, fold, "nbeats")
+
+
+def nbeats_raw(hourly: pd.DataFrame, fold: Fold, target: str, epochs: int = 60) -> tuple[pd.DataFrame, pd.DataFrame]:
     from .models.nbeats import NBeatsForecaster
 
     idx = hourly.index[hourly[target].notna()]
@@ -118,7 +131,27 @@ def run_nbeats_fold(hourly: pd.DataFrame, fold: Fold, target: str, epochs: int =
     test["ercot_forecast"] = hourly["demand_forecast_mw"].reindex(t).to_numpy() if target == "demand_mw" else np.nan
     test["y_same_hour_yday"] = y.reindex(t - pd.Timedelta(hours=24)).to_numpy()
     test["y_same_hour_lastweek"] = y.reindex(t - pd.Timedelta(hours=168)).to_numpy()
-    return _finish(test.dropna(subset=["y"]), cal.dropna(subset=["y"]), fold, "nbeats")
+    return test.dropna(subset=["y"]), cal.dropna(subset=["y"])
+
+
+def ensemble_raw(
+    parts: list[tuple[pd.DataFrame, pd.DataFrame]],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Average the quantiles of several models on the forecasts they share."""
+    qs = list(QUANTILES)
+    out = []
+    for k in (0, 1):
+        frames = [p[k] for p in parts]
+        base = frames[0].drop(columns=qs)
+        keys = ["origin", "h"]
+        merged = base
+        for i, f in enumerate(frames):
+            merged = merged.merge(f[keys + qs].rename(columns={q: f"{q}__{i}" for q in qs}), on=keys, how="inner")
+        for q in qs:
+            merged[q] = merged[[f"{q}__{i}" for i in range(len(frames))]].mean(axis=1)
+        merged = merged.drop(columns=[f"{q}__{i}" for q in qs for i in range(len(frames))])
+        out.append(merged)
+    return out[0], out[1]
 
 
 def _finish(test: pd.DataFrame, cal: pd.DataFrame, fold: Fold, model: str) -> pd.DataFrame:

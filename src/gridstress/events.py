@@ -4,9 +4,11 @@ ERCOT publishes the days it asked Texans to conserve power (and, in Feb 2021 and
 declared emergencies). We ask: from a forecast issued L hours ahead, would the forecast
 daily peak have raised a warning for those days, and how often would it warn on other days?
 
-Warning rule (same for every forecaster, set from training data only): the forecast daily
-peak demand reaches the 95th percentile of daily peaks seen in the same calendar months
-of the years before the test window.
+Warning rule (same for every forecaster, set from data before the test window only): the
+forecast daily peak, divided by the past year's average demand, reaches the 95th
+percentile of that ratio in the same calendar month of earlier years. Dividing by the
+past year's average keeps the rule fair as demand grows: a raw-MW threshold from 2019
+would fire on nearly every summer day of 2025.
 """
 
 from __future__ import annotations
@@ -19,16 +21,29 @@ from .config import ERCOT_CONSERVATION_DAYS, TZ
 LEADS = (24, 12, 6)
 
 
+def daily_level(y: pd.Series) -> pd.Series:
+    """Past-year average demand known at the start of each local day."""
+    level = y.rolling(8760, min_periods=24 * 90).mean().tz_convert(TZ)
+    d = level.resample("D").first().shift(1)
+    d.index = d.index.date
+    return d
+
+
 def seasonal_thresholds(y: pd.Series, before: pd.Timestamp, pct: float = 0.95) -> pd.Series:
+    """Per calendar month: the pct quantile of daily peak / past-year average, before `before`."""
     hist = y[y.index < before]
-    daily = hist.tz_convert(TZ).resample("D").max().dropna()
-    return daily.groupby(daily.index.month).quantile(pct)
+    peak = hist.tz_convert(TZ).resample("D").max()
+    peak.index = peak.index.date
+    ratio = (peak / daily_level(hist).reindex(peak.index)).dropna()
+    month = pd.to_datetime(pd.Series(ratio.index)).dt.month.to_numpy()
+    return ratio.groupby(month).quantile(pct)
 
 
 def evaluate(preds: pd.DataFrame, y: pd.Series, columns: dict[str, str]) -> pd.DataFrame:
     """preds: backtest rows (origin, time, h, fold, + forecast columns). columns: label -> column."""
     events = set(pd.to_datetime(ERCOT_CONSERVATION_DAYS).date)
     rows = []
+    level = daily_level(y)
     for fold, g in preds.groupby("fold"):
         start = pd.to_datetime(g["time"].min())
         thr = seasonal_thresholds(y, start)
@@ -44,7 +59,8 @@ def evaluate(preds: pd.DataFrame, y: pd.Series, columns: dict[str, str]) -> pd.D
                     continue
                 peak = gl.groupby("day")[col].max()
                 month = pd.to_datetime(pd.Series(peak.index)).dt.month.to_numpy()
-                warn = peak.to_numpy() >= thr.reindex(month).to_numpy()
+                ratio = peak.to_numpy() / level.reindex(peak.index).to_numpy()
+                warn = ratio >= thr.reindex(month).to_numpy()
                 is_event = np.array([d in events for d in peak.index])
                 rows.append(
                     {

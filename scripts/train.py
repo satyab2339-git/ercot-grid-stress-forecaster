@@ -102,14 +102,19 @@ def stage_backtest(
     params = _params()
     all_preds = []
     for fold in folds:
-        for model in models:
+        raw = {}
+        names = list(models) + (["ensemble"] if len(models) > 1 else [])
+        for model in names:
             t0 = time.time()
             with mlflow.start_run(run_name=f"{model} | {fold.name}"):
                 if model == "lightgbm":
-                    p = backtest.run_lgbm_fold(hourly, fold, params, TARGET)
+                    raw[model] = backtest.lgbm_raw(hourly, fold, params, TARGET)
                     mlflow.log_params(params)
-                else:
-                    p = backtest.run_nbeats_fold(hourly, fold, TARGET, epochs=nbeats_epochs)
+                elif model == "nbeats":
+                    raw[model] = backtest.nbeats_raw(hourly, fold, TARGET, epochs=nbeats_epochs)
+                else:  # equal-weight average of the models above, then its own conformal step
+                    raw[model] = backtest.ensemble_raw([raw[m] for m in models])
+                p = backtest._finish(*raw[model], fold, model)
                 s = backtest.score(p).query("fold != 'ALL'").iloc[0].to_dict()
                 mlflow.log_metrics({k: v for k, v in s.items() if isinstance(v, (int, float)) and np.isfinite(v)})
                 mlflow.set_tags({"fold": fold.name, "model": model, "note": fold.note})
@@ -227,7 +232,7 @@ def main() -> None:
     ap.add_argument("--trials", type=int, default=30)
     ap.add_argument("--models", nargs="*", default=["lightgbm", "nbeats"])
     ap.add_argument("--folds", nargs="*", default=None, help="fold names to run (default: all)")
-    ap.add_argument("--nbeats-epochs", type=int, default=30)
+    ap.add_argument("--nbeats-epochs", type=int, default=60)
     args = ap.parse_args()
 
     REPORT_DIR.mkdir(parents=True, exist_ok=True)

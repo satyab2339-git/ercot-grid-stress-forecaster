@@ -1,0 +1,196 @@
+fold,lead_h,forecaster,event_days,events_warned,other_days,false_warnings
+2021-02 Winter Storm Uri,24,lightgbm,5,5,11,5
+2021-02 Winter Storm Uri,24,ERCOT day-ahead,5,5,11,4
+2021-02 Winter Storm Uri,24,Naive (yesterday),5,3,11,4
+2021-02 Winter Storm Uri,24,Actual demand (ceiling),5,3,11,4
+2021-02 Winter Storm Uri,12,lightgbm,5,4,11,4
+2021-02 Winter Storm Uri,12,ERCOT day-ahead,5,5,11,4
+2021-02 Winter Storm Uri,12,Naive (yesterday),5,3,11,4
+2021-02 Winter Storm Uri,12,Actual demand (ceiling),5,3,11,4
+2021-02 Winter Storm Uri,6,lightgbm,5,4,12,5
+2021-02 Winter Storm Uri,6,ERCOT day-ahead,5,5,12,4
+2021-02 Winter Storm Uri,6,Naive (yesterday),5,3,12,4
+2021-02 Winter Storm Uri,6,Actual demand (ceiling),5,3,12,4
+2022-07 summer,24,lightgbm,2,2,25,25
+2022-07 summer,24,ERCOT day-ahead,2,2,25,24
+2022-07 summer,24,Naive (yesterday),2,2,25,21
+2022-07 summer,24,Actual demand (ceiling),2,2,25,22
+2022-07 summer,12,lightgbm,2,2,25,25
+2022-07 summer,12,ERCOT day-ahead,2,2,25,24
+2022-07 summer,12,Naive (yesterday),2,2,25,21
+2022-07 summer,12,Actual demand (ceiling),2,2,25,22
+2022-07 summer,6,lightgbm,2,2,26,26
+2022-07 summer,6,ERCOT day-ahead,2,2,26,24
+2022-07 summer,6,Naive (yesterday),2,2,26,21
+2022-07 summer,6,Actual demand (ceiling),2,2,26,22
+2022-12 Winter Storm Elliott,24,lightgbm,0,0,20,9
+2022-12 Winter Storm Elliott,24,ERCOT day-ahead,0,0,20,11
+2022-12 Winter Storm Elliott,24,Naive (yesterday),0,0,20,7
+2022-12 Winter Storm Elliott,24,Actual demand (ceiling),0,0,20,7
+2022-12 Winter Storm Elliott,12,lightgbm,0,0,20,9
+2022-12 Winter Storm Elliott,12,ERCOT day-ahead,0,0,20,11
+2022-12 Winter Storm Elliott,12,Naive (yesterday),0,0,20,7
+2022-12 Winter Storm Elliott,12,Actual demand (ceiling),0,0,20,7
+2022-12 Winter Storm Elliott,6,lightgbm,0,0,21,10
+2022-12 Winter Storm Elliott,6,ERCOT day-ahead,0,0,21,12
+2022-12 Winter Storm Elliott,6,Naive (yesterday),0,0,21,7
+2022-12 Winter Storm Elliott,6,Actual demand (ceiling),0,0,21,7
+2023-04 spring,24,lightgbm,0,0,27,4
+2023-04 spring,24,ERCOT day-ahead,0,0,27,3
+2023-04 spring,24,Naive (yesterday),0,0,27,4
+2023-04 spring,24,Actual demand (ceiling),0,0,27,4
+2023-04 spring,12,lightgbm,0,0,27,5
+2023-04 spring,12,ERCOT day-ahead,0,0,27,3
+2023-04 spring,12,Naive (yesterday),0,0,27,4
+2023-04 spring,12,Actual demand (ceiling),0,0,27,4
+2023-04 spring,6,lightgbm,0,0,28,5
+2023-04 spring,6,ERCOT day-ahead,0,0,28,3
+2023-04 spring,6,Naive (yesterday),0,0,28,4
+2023-04 spring,6,Actual demand (ceiling),0,0,28,4
+2023-08 heat wave,24,lightgbm,10,10,27,27
+2023-08 heat wave,24,ERCOT day-ahead,10,10,27,27
+2023-08 heat wave,24,Naive (yesterday),10,10,27,27
+2023-08 heat wave,24,Actual demand (ceiling),10,10,27,27
+2023-08 heat wave,12,lightgbm,10,10,27,27
+2023-08 heat wave,12,ERCOT day-ahead,10,10,27,27
+2023-08 heat wave,12,Naive (yesterday),10,10,27,27
+2023-08 heat wave,12,Actual demand (ceiling),10,10,27,27
+2023-08 heat wave,6,lightgbm,10,10,28,28
+2023-08 heat wave,6,ERCOT day-ahead,10,10,28,28
+2023-08 heat wave,6,Naive (yesterday),10,10,28,28
+2023-08 heat wave,6,Actual demand (ceiling),10,10,28,28
+2024-01 Winter Storm Heather,24,lightgbm,2,2,18,8
+2024-01 Winter Storm Heather,24,ERCOT day-ahead,2,2,18,8
+2024-01 Winter Storm Heather,24,Naive (yesterday),2,2,18,10
+2024-01 Winter Storm Heather,24,Actual demand (ceiling),2,2,18,10
+2024-01 Winter Storm Heather,12,lightgbm,2,2,18,10
+2024-01 Winter Storm Heather,12,ERCOT day-ahead,2,2,18,8
+2024-01 Winter Storm Heather,12,Naive (yesterday),2,2,18,10
+2024-01 Winter Storm Heather,12,Actual demand (ceiling),2,2,18,10
+2024-01 Winter Storm Heather,6,lightgbm,2,2,19,10
+2024-01 Winter Storm Heather,6,ERCOT day-ahead,2,2,19,8
+2024-01 Winter Storm Heather,6,Naive (yesterday),2,2,19,10
+2024-01 Winter Storm Heather,6,Actual demand (ceiling),2,2,19,10
+2024-05 spring,24,lightgbm,0,0,27,12
+2024-05 spring,24,ERCOT day-ahead,0,0,27,10
+2024-05 spring,24,Naive (yesterday),0,0,27,10
+2024-05 spring,24,Actual demand (ceiling),0,0,27,10
+2024-05 spring,12,lightgbm,0,0,27,11
+2024-05 spring,12,ERCOT day-ahead,0,0,27,10
+2024-05 spring,12,Naive (yesterday),0,0,27,10
+2024-05 spring,12,Actual demand (ceiling),0,0,27,10
+2024-05 spring,6,lightgbm,0,0,28,11
+2024-05 spring,6,ERCOT day-ahead,0,0,28,10
+2024-05 spring,6,Naive (yesterday),0,0,28,10
+2024-05 spring,6,Actual demand (ceiling),0,0,28,10
+2024-08 summer,24,lightgbm,0,0,27,8
+2024-08 summer,24,ERCOT day-ahead,0,0,27,5
+2024-08 summer,24,Naive (yesterday),0,0,27,4
+2024-08 summer,24,Actual demand (ceiling),0,0,27,4
+2024-08 summer,12,lightgbm,0,0,27,8
+2024-08 summer,12,ERCOT day-ahead,0,0,27,5
+2024-08 summer,12,Naive (yesterday),0,0,27,4
+2024-08 summer,12,Actual demand (ceiling),0,0,27,4
+2024-08 summer,6,lightgbm,0,0,28,8
+2024-08 summer,6,ERCOT day-ahead,0,0,28,5
+2024-08 summer,6,Naive (yesterday),0,0,28,4
+2024-08 summer,6,Actual demand (ceiling),0,0,28,4
+2025-01 winter,24,lightgbm,0,0,27,12
+2025-01 winter,24,ERCOT day-ahead,0,0,27,13
+2025-01 winter,24,Naive (yesterday),0,0,27,13
+2025-01 winter,24,Actual demand (ceiling),0,0,27,12
+2025-01 winter,12,lightgbm,0,0,27,13
+2025-01 winter,12,ERCOT day-ahead,0,0,27,13
+2025-01 winter,12,Naive (yesterday),0,0,27,13
+2025-01 winter,12,Actual demand (ceiling),0,0,27,12
+2025-01 winter,6,lightgbm,0,0,28,13
+2025-01 winter,6,ERCOT day-ahead,0,0,28,14
+2025-01 winter,6,Naive (yesterday),0,0,28,13
+2025-01 winter,6,Actual demand (ceiling),0,0,28,13
+2025-07 summer,24,lightgbm,0,0,27,5
+2025-07 summer,24,ERCOT day-ahead,0,0,27,6
+2025-07 summer,24,Naive (yesterday),0,0,27,1
+2025-07 summer,24,Actual demand (ceiling),0,0,27,2
+2025-07 summer,12,lightgbm,0,0,27,5
+2025-07 summer,12,ERCOT day-ahead,0,0,27,6
+2025-07 summer,12,Naive (yesterday),0,0,27,1
+2025-07 summer,12,Actual demand (ceiling),0,0,27,2
+2025-07 summer,6,lightgbm,0,0,28,5
+2025-07 summer,6,ERCOT day-ahead,0,0,28,6
+2025-07 summer,6,Naive (yesterday),0,0,28,1
+2025-07 summer,6,Actual demand (ceiling),0,0,28,2
+2025-10 fall,24,lightgbm,0,0,27,15
+2025-10 fall,24,ERCOT day-ahead,0,0,27,15
+2025-10 fall,24,Naive (yesterday),0,0,27,15
+2025-10 fall,24,Actual demand (ceiling),0,0,27,14
+2025-10 fall,12,lightgbm,0,0,27,16
+2025-10 fall,12,ERCOT day-ahead,0,0,27,15
+2025-10 fall,12,Naive (yesterday),0,0,27,15
+2025-10 fall,12,Actual demand (ceiling),0,0,27,14
+2025-10 fall,6,lightgbm,0,0,28,17
+2025-10 fall,6,ERCOT day-ahead,0,0,28,16
+2025-10 fall,6,Naive (yesterday),0,0,28,16
+2025-10 fall,6,Actual demand (ceiling),0,0,28,15
+2026-02 winter,24,lightgbm,0,0,26,0
+2026-02 winter,24,ERCOT day-ahead,0,0,26,0
+2026-02 winter,24,Naive (yesterday),0,0,26,2
+2026-02 winter,24,Actual demand (ceiling),0,0,26,1
+2026-02 winter,12,lightgbm,0,0,26,0
+2026-02 winter,12,ERCOT day-ahead,0,0,26,0
+2026-02 winter,12,Naive (yesterday),0,0,26,2
+2026-02 winter,12,Actual demand (ceiling),0,0,26,1
+2026-02 winter,6,lightgbm,0,0,27,1
+2026-02 winter,6,ERCOT day-ahead,0,0,27,1
+2026-02 winter,6,Naive (yesterday),0,0,27,3
+2026-02 winter,6,Actual demand (ceiling),0,0,27,2
+2026-08 summer,24,lightgbm,0,0,27,26
+2026-08 summer,24,ERCOT day-ahead,0,0,27,27
+2026-08 summer,24,Naive (yesterday),0,0,27,23
+2026-08 summer,24,Actual demand (ceiling),0,0,27,24
+2026-08 summer,12,lightgbm,0,0,27,26
+2026-08 summer,12,ERCOT day-ahead,0,0,27,27
+2026-08 summer,12,Naive (yesterday),0,0,27,23
+2026-08 summer,12,Actual demand (ceiling),0,0,27,24
+2026-08 summer,6,lightgbm,0,0,28,27
+2026-08 summer,6,ERCOT day-ahead,0,0,28,28
+2026-08 summer,6,Naive (yesterday),0,0,28,24
+2026-08 summer,6,Actual demand (ceiling),0,0,28,24
+2021-02 Winter Storm Uri,24,nbeats,5,5,11,5
+2021-02 Winter Storm Uri,12,nbeats,5,5,11,6
+2021-02 Winter Storm Uri,6,nbeats,5,5,12,6
+2022-07 summer,24,nbeats,2,2,25,24
+2022-07 summer,12,nbeats,2,2,25,25
+2022-07 summer,6,nbeats,2,2,26,26
+2022-12 Winter Storm Elliott,24,nbeats,0,0,20,12
+2022-12 Winter Storm Elliott,12,nbeats,0,0,20,10
+2022-12 Winter Storm Elliott,6,nbeats,0,0,21,10
+2023-04 spring,24,nbeats,0,0,27,2
+2023-04 spring,12,nbeats,0,0,27,2
+2023-04 spring,6,nbeats,0,0,28,4
+2023-08 heat wave,24,nbeats,10,10,27,27
+2023-08 heat wave,12,nbeats,10,10,27,27
+2023-08 heat wave,6,nbeats,10,10,28,28
+2024-01 Winter Storm Heather,24,nbeats,2,2,18,11
+2024-01 Winter Storm Heather,12,nbeats,2,2,18,12
+2024-01 Winter Storm Heather,6,nbeats,2,2,19,12
+2024-05 spring,24,nbeats,0,0,27,10
+2024-05 spring,12,nbeats,0,0,27,11
+2024-05 spring,6,nbeats,0,0,28,12
+2024-08 summer,24,nbeats,0,0,27,9
+2024-08 summer,12,nbeats,0,0,27,0
+2024-08 summer,6,nbeats,0,0,28,4
+2025-01 winter,24,nbeats,0,0,27,16
+2025-01 winter,12,nbeats,0,0,27,15
+2025-01 winter,6,nbeats,0,0,28,15
+2025-07 summer,24,nbeats,0,0,27,5
+2025-07 summer,12,nbeats,0,0,27,6
+2025-07 summer,6,nbeats,0,0,28,10
+2025-10 fall,24,nbeats,0,0,27,16
+2025-10 fall,12,nbeats,0,0,27,17
+2025-10 fall,6,nbeats,0,0,28,16
+2026-02 winter,24,nbeats,0,0,26,1
+2026-02 winter,12,nbeats,0,0,26,1
+2026-02 winter,6,nbeats,0,0,27,2
+2026-08 summer,24,nbeats,0,0,27,26
+2026-08 summer,12,nbeats,0,0,27,26
+2026-08 summer,6,nbeats,0,0,28,27

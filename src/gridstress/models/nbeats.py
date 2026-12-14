@@ -3,8 +3,9 @@
 Input:  the last 168 hours of the target, plus weather forecasts and calendar features for
         each of the next 24 hours.
 Output: 24 hours x 3 quantiles, trained with the pinball (quantile) loss.
-Each window is scaled by the mean of its own history (instance normalisation), so the
-network learns shape, and the level comes from the data.
+Each window is scaled by the mean of its own history and centred at zero (instance
+normalisation), so the network learns relative shape and starts from "same level as last
+week" rather than from zero.
 
 References: Oreshkin et al., "N-BEATS" (ICLR 2020); Olivares et al., "N-BEATSx" (2022).
 """
@@ -50,12 +51,12 @@ def _calendar_block(times: pd.DatetimeIndex) -> np.ndarray:
 
 
 class Block(nn.Module):
-    def __init__(self, in_dim: int, hidden: int, layers: int, n_q: int):
+    def __init__(self, in_dim: int, hidden: int, layers: int, n_q: int, dropout: float = 0.1):
         super().__init__()
         mods: list[nn.Module] = []
         d = in_dim
         for _ in range(layers):
-            mods += [nn.Linear(d, hidden), nn.ReLU()]
+            mods += [nn.Linear(d, hidden), nn.ReLU(), nn.Dropout(dropout)]
             d = hidden
         self.fc = nn.Sequential(*mods)
         self.backcast = nn.Linear(hidden, LOOKBACK)
@@ -67,10 +68,12 @@ class Block(nn.Module):
 
 
 class NBeatsX(nn.Module):
-    def __init__(self, exog_dim: int, n_blocks: int = 6, hidden: int = 512, layers: int = 3, n_q: int = 3):
+    def __init__(
+        self, exog_dim: int, n_blocks: int = 6, hidden: int = 512, layers: int = 3, n_q: int = 3, dropout: float = 0.1
+    ):
         super().__init__()
         self.n_q = n_q
-        self.blocks = nn.ModuleList(Block(LOOKBACK + exog_dim, hidden, layers, n_q) for _ in range(n_blocks))
+        self.blocks = nn.ModuleList(Block(LOOKBACK + exog_dim, hidden, layers, n_q, dropout) for _ in range(n_blocks))
 
     def forward(self, x: torch.Tensor, exog: torch.Tensor) -> torch.Tensor:
         residual, forecast = x, 0.0
@@ -95,12 +98,16 @@ def pinball(pred: torch.Tensor, y: torch.Tensor, qs: torch.Tensor) -> torch.Tens
 class NBeatsForecaster:
     target: str = "demand_mw"
     quantiles: tuple[float, ...] = QUANTILES
-    epochs: int = 30
-    batch_size: int = 512
-    lr: float = 1e-3
-    hidden: int = 512
-    n_blocks: int = 6
-    patience: int = 4
+    epochs: int = 60
+    batch_size: int = 256
+    lr: float = 5e-4
+    hidden: int = 256
+    n_blocks: int = 3
+    patience: int = 8
+    dropout: float = 0.3
+    scale: str = "year"  # "year": past-year average; "window": mean of the 168h input
+    layers: int = 2
+    weight_decay: float = 1e-3
     weather_cols: list[str] = field(default_factory=list)
     wx_mean: list[float] = field(default_factory=list)
     wx_std: list[float] = field(default_factory=list)
@@ -124,12 +131,18 @@ class NBeatsForecaster:
         ok = np.isfinite(hist).all(1) & np.isfinite(fut).all((1, 2))
         if with_target:
             ok &= np.isfinite(tgt).all(1)
-        scale = hist[ok].mean(axis=1, keepdims=True)
+        if self.scale == "year":
+            # same idea as the LightGBM model: scale by the past year's average demand,
+            # so a hot week is "above normal" instead of the new normal
+            level = pd.Series(y, index=idx).rolling(8760, min_periods=168).mean().to_numpy()
+            scale = level[pos][ok][:, None]
+        else:
+            scale = hist[ok].mean(axis=1, keepdims=True)
         return (
             idx[pos][ok],
-            hist[ok] / scale,
+            hist[ok] / scale - 1.0,
             fut[ok].reshape(ok.sum(), -1),
-            (tgt[ok] / scale) if with_target else None,
+            (tgt[ok] / scale - 1.0) if with_target else None,
             scale,
         )
 
@@ -145,9 +158,16 @@ class NBeatsForecaster:
         self.wx_std = (tr.std() + 1e-6).tolist()
         _, xh, xe, yt, _ = self._windows(hourly, train_origins)
         _, vh, ve, vy, _ = self._windows(hourly, val_origins)
-        self.model = NBeatsX(exog_dim=xe.shape[1], n_blocks=self.n_blocks, hidden=self.hidden, n_q=len(self.quantiles))
-        opt = torch.optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=1e-5)
-        sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, factor=0.5, patience=1)
+        self.model = NBeatsX(
+            exog_dim=xe.shape[1],
+            n_blocks=self.n_blocks,
+            hidden=self.hidden,
+            n_q=len(self.quantiles),
+            dropout=self.dropout,
+            layers=self.layers,
+        )
+        opt = torch.optim.AdamW(self.model.parameters(), lr=self.lr, weight_decay=self.weight_decay)
+        sched = torch.optim.lr_scheduler.ReduceLROnPlateau(opt, factor=0.5, patience=3)
         qs = torch.tensor(self.quantiles, dtype=torch.float32)
         T = lambda a: torch.tensor(a, dtype=torch.float32)  # noqa: E731
         xh, xe, yt, vh, ve, vy = map(T, (xh, xe, yt, vh, ve, vy))
@@ -185,7 +205,7 @@ class NBeatsForecaster:
         self.model.eval()
         with torch.no_grad():
             p = self.model(torch.tensor(xh, dtype=torch.float32), torch.tensor(xe, dtype=torch.float32)).numpy()
-        p = p * scale[:, :, None]
+        p = (p + 1.0) * scale[:, :, None]
         rows = [p[:, :, k].reshape(-1) for k in range(len(self.quantiles))]
         hs = np.tile(np.arange(1, HORIZON + 1), len(o))
         origin = np.repeat(o.to_numpy(), HORIZON)
@@ -200,7 +220,18 @@ class NBeatsForecaster:
         torch.save(self.model.state_dict(), folder / "nbeats.pt")
         meta = {
             k: getattr(self, k)
-            for k in ("target", "quantiles", "hidden", "n_blocks", "weather_cols", "wx_mean", "wx_std")
+            for k in (
+                "target",
+                "quantiles",
+                "hidden",
+                "n_blocks",
+                "dropout",
+                "scale",
+                "layers",
+                "weather_cols",
+                "wx_mean",
+                "wx_std",
+            )
         }
         (folder / "nbeats_meta.json").write_text(json.dumps(meta))
 
@@ -209,6 +240,8 @@ class NBeatsForecaster:
         meta = json.loads((folder / "nbeats_meta.json").read_text())
         m = cls(**{**meta, "quantiles": tuple(meta["quantiles"])})
         exog_dim = HORIZON * (len(m.weather_cols) + 7)
-        m.model = NBeatsX(exog_dim, n_blocks=m.n_blocks, hidden=m.hidden, n_q=len(m.quantiles))
+        m.model = NBeatsX(
+            exog_dim, n_blocks=m.n_blocks, hidden=m.hidden, n_q=len(m.quantiles), dropout=m.dropout, layers=m.layers
+        )
         m.model.load_state_dict(torch.load(folder / "nbeats.pt", weights_only=True))
         return m

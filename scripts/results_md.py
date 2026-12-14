@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-NAMES = {"lightgbm": "LightGBM quantile", "nbeats": "N-BEATSx (PyTorch)"}
+NAMES = {"lightgbm": "LightGBM quantile", "nbeats": "N-BEATSx (PyTorch)", "ensemble": "Average of both"}
 
 
 def _mw(x: float) -> str:
