@@ -33,6 +33,7 @@ FEATURES = (
     "y_roll24_mean",
     "y_roll24_max",
     "y_roll168_mean",
+    "y_roll8760_mean",
     "y_diff24",
     "temp_at_origin",
 )

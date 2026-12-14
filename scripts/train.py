@@ -32,7 +32,7 @@ import mlflow  # noqa: E402
 from gridstress import backtest, conformal, events, explain, metrics, registry  # noqa: E402
 from gridstress.config import ARTIFACT_DIR, MLFLOW_URI, QUANTILES, REPORT_DIR  # noqa: E402
 from gridstress.dataset import load_hourly  # noqa: E402
-from gridstress.features import feature_columns, make_supervised  # noqa: E402
+from gridstress.features import drop_load_shed, feature_columns, make_supervised  # noqa: E402
 from gridstress.models.lgbm import DEFAULT_PARAMS, LGBMQuantile  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -51,7 +51,8 @@ def stage_tune(hourly: pd.DataFrame, trials: int) -> dict:
     idx = hourly.index[hourly[TARGET].notna()]
     tr = idx[idx <= pd.Timestamp(TUNE_TRAIN_END, tz="UTC") - pd.Timedelta(hours=24)][::3]
     va = idx[(idx >= pd.Timestamp(TUNE_VAL[0], tz="UTC")) & (idx <= pd.Timestamp(TUNE_VAL[1], tz="UTC"))]
-    d_tr, d_va = make_supervised(hourly, TARGET, origins=tr), make_supervised(hourly, TARGET, origins=va)
+    d_tr = drop_load_shed(make_supervised(hourly, TARGET, origins=tr))
+    d_va = drop_load_shed(make_supervised(hourly, TARGET, origins=va))
     feats = feature_columns(d_tr)
     mlflow.set_experiment("tuning-lightgbm")
 
@@ -172,7 +173,8 @@ def stage_final(hourly: pd.DataFrame) -> dict:
     idx = hourly.index[hourly[TARGET].notna()]
     fold, (tr, va, ca, ho) = _split_final(idx)
     params = _params()
-    d_tr, d_va = make_supervised(hourly, TARGET, origins=tr), make_supervised(hourly, TARGET, origins=va)
+    d_tr = drop_load_shed(make_supervised(hourly, TARGET, origins=tr))
+    d_va = drop_load_shed(make_supervised(hourly, TARGET, origins=va))
     feats = feature_columns(d_tr)
     with mlflow.start_run(run_name=f"challenger {pd.Timestamp.now(tz='UTC'):%Y-%m-%d}") as run:
         m = LGBMQuantile(params=params).fit(d_tr[feats], d_tr["y"], d_va[feats], d_va["y"])
@@ -184,7 +186,7 @@ def stage_final(hourly: pd.DataFrame) -> dict:
         out_dir = ARTIFACT_DIR / "challenger"
         m.save(out_dir)
         (out_dir / "conformal.json").write_text(json.dumps({"cqr": corr, "alpha": 0.2}))
-        imp = explain.global_importance(m.boosters[0.5], d_ho[feats].sample(min(3000, len(d_ho)), random_state=0))
+        imp = explain.global_importance(m, d_ho[feats].sample(min(3000, len(d_ho)), random_state=0))
         imp.to_csv(out_dir / "shap_global.csv", index=False)
         mlflow.log_artifact(str(out_dir / "shap_global.csv"))
 

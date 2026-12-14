@@ -20,7 +20,7 @@ import pandas as pd
 
 from . import conformal, metrics
 from .config import QUANTILES
-from .features import feature_columns, make_supervised
+from .features import drop_load_shed, drop_load_shed_origins, feature_columns, make_supervised
 from .models.lgbm import LGBMQuantile
 
 log = logging.getLogger(__name__)
@@ -81,8 +81,8 @@ def run_lgbm_fold(hourly: pd.DataFrame, fold: Fold, params: dict, target: str, t
     idx = hourly.index[hourly[target].notna()]
     tr, va, ca, te = split_origins(idx, fold)
     tr = tr[::train_stride]
-    d_tr = make_supervised(hourly, target, origins=tr)
-    d_va = make_supervised(hourly, target, origins=va)
+    d_tr = drop_load_shed(make_supervised(hourly, target, origins=tr))
+    d_va = drop_load_shed(make_supervised(hourly, target, origins=va))
     d_ca = make_supervised(hourly, target, origins=ca)
     d_te = make_supervised(hourly, target, origins=te)
     feats = feature_columns(d_tr)
@@ -103,7 +103,9 @@ def run_nbeats_fold(hourly: pd.DataFrame, fold: Fold, target: str, epochs: int =
 
     idx = hourly.index[hourly[target].notna()]
     tr, va, ca, te = split_origins(idx, fold)
-    m = NBeatsForecaster(target=target, epochs=epochs).fit(hourly, tr, va)
+    m = NBeatsForecaster(target=target, epochs=epochs).fit(
+        hourly, drop_load_shed_origins(tr), drop_load_shed_origins(va)
+    )
     y = hourly[target]
 
     def with_truth(p: pd.DataFrame) -> pd.DataFrame:

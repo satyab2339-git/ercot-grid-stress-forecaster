@@ -100,6 +100,11 @@ ERCOT_CONSERVATION_DAYS = (
 )
 
 # Named stress periods used for seasonal backtest folds.
+# Rotating outages during Winter Storm Uri: served demand was cut by up to ~20 GW, so it is
+# not what Texans actually wanted to use. These hours are kept out of training (and out of
+# the lag inputs of nearby training rows) but stay in the Uri test window.
+LOAD_SHED_PERIODS = [("2021-02-14 18:00", "2021-02-20 00:00")]  # UTC
+
 STRESS_PERIODS = {
     "uri_freeze_2021": ("2021-02-08", "2021-02-22"),
     "elliott_freeze_2022": ("2022-12-19", "2022-12-28"),

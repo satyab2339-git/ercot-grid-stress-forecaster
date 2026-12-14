@@ -59,7 +59,7 @@ def build_live_hourly() -> pd.DataFrame:
     live = storage.read("grid_live")
     for g in (grid_hist, live):
         g["time"] = pd.to_datetime(g["time"], utc=True)
-    recent_start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=30)
+    recent_start = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=400)  # the yearly average needs a year
     grid = pd.concat([grid_hist[grid_hist["time"] >= recent_start], live], ignore_index=True)
     grid = grid.sort_values("time").drop_duplicates("time", keep="last")
     wx = storage.read("weather_live")
@@ -87,7 +87,7 @@ def forecast(hourly: pd.DataFrame, model_dir: Path = ARTIFACT_DIR / "champion") 
     q = out["h"].map(corr).fillna(0).to_numpy()
     out["conf_lo"], out["conf_hi"] = out["q_lo"] - q, out["q_hi"] + q
     peak = int(out["q50"].idxmax())
-    drivers = explain.top_drivers(m.boosters[mid], X.loc[[peak], m.features])
+    drivers = explain.top_drivers(m, X.loc[[peak], m.features])
     return out, drivers
 
 

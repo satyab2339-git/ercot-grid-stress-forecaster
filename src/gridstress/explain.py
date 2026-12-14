@@ -24,6 +24,7 @@ FRIENDLY = {
     "y_roll24_mean": "Average demand last 24h",
     "y_roll24_max": "Peak demand last 24h",
     "y_roll168_mean": "Average demand last week",
+    "y_roll8760_mean": "Average demand past year",
     "y_diff24": "Change vs 24h ago",
     "hour": "Hour of day",
     "dow": "Day of week",
@@ -42,21 +43,31 @@ def explainer(booster):
     return shap.TreeExplainer(booster)
 
 
-def shap_frame(booster, X: pd.DataFrame) -> pd.DataFrame:
-    vals = explainer(booster).shap_values(X)
-    return pd.DataFrame(vals, columns=X.columns, index=X.index)
+def shap_frame(model, X: pd.DataFrame, q: float = 0.5) -> pd.DataFrame:
+    """SHAP values of the median model, in MW.
+
+    The model works in ratios to the past year's average demand, so each row's values are
+    scaled back by that row's average.
+    """
+    Xt = model.transform(X)
+    vals = explainer(model.boosters[q]).shap_values(Xt)
+    out = pd.DataFrame(vals, columns=Xt.columns, index=X.index)
+    scale = model._scale(X)
+    if scale is not None:
+        out = out.mul(scale.to_numpy(), axis=0)
+    return out
 
 
-def global_importance(booster, X: pd.DataFrame, top: int = 15) -> pd.DataFrame:
-    s = shap_frame(booster, X).abs().mean().sort_values(ascending=False).head(top)
+def global_importance(model, X: pd.DataFrame, top: int = 15) -> pd.DataFrame:
+    s = shap_frame(model, X).abs().mean().sort_values(ascending=False).head(top)
     return pd.DataFrame(
         {"feature": s.index, "mean_abs_shap_mw": s.to_numpy(), "label": [FRIENDLY.get(f, f) for f in s.index]}
     )
 
 
-def top_drivers(booster, x_row: pd.DataFrame, top: int = 5) -> list[dict]:
+def top_drivers(model, x_row: pd.DataFrame, top: int = 5) -> list[dict]:
     """Biggest pushes up/down for one forecast, in MW."""
-    v = shap_frame(booster, x_row).iloc[0]
+    v = shap_frame(model, x_row).iloc[0]
     order = np.argsort(-np.abs(v.to_numpy()))[:top]
     return [
         {

@@ -86,6 +86,7 @@ ORIGIN_FEATURES = (
     "y_roll24_mean",
     "y_roll24_max",
     "y_roll168_mean",
+    "y_roll8760_mean",
     "y_diff24",
     "temp_at_origin",
 )
@@ -101,6 +102,8 @@ def origin_features(hourly: pd.DataFrame, target: str = "demand_mw") -> pd.DataF
     o["y_roll24_mean"] = y.rolling(24, min_periods=20).mean()
     o["y_roll24_max"] = y.rolling(24, min_periods=20).max()
     o["y_roll168_mean"] = y.rolling(168, min_periods=150).mean()
+    # past-year average: the slow level (load growth) that the model scales by
+    o["y_roll8760_mean"] = y.rolling(8760, min_periods=168).mean()  # shorter history: mean of what there is
     o["y_diff24"] = y - y.shift(24)
     o["temp_at_origin"] = hourly["temperature_2m_wavg"] if "temperature_2m_wavg" in hourly else np.nan
     return o
@@ -161,3 +164,26 @@ def make_supervised(
 def feature_columns(df: pd.DataFrame) -> list[str]:
     drop = {"origin", "time", "y", "ercot_forecast"}
     return [c for c in df.columns if c not in drop]
+
+
+def drop_load_shed(d: pd.DataFrame) -> pd.DataFrame:
+    """Remove training rows whose target or recent inputs fall in a load-shed period."""
+    from .config import LOAD_SHED_PERIODS
+
+    keep = pd.Series(True, index=d.index)
+    for a, b in LOAD_SHED_PERIODS:
+        a, b = pd.Timestamp(a, tz="UTC"), pd.Timestamp(b, tz="UTC")
+        keep &= ~d["time"].between(a, b)
+        keep &= ~d["origin"].between(a, b + pd.Timedelta(hours=168))
+    return d[keep.to_numpy()]
+
+
+def drop_load_shed_origins(origins: pd.DatetimeIndex, horizon: int = 24) -> pd.DatetimeIndex:
+    """Same rule for sequence models that train on whole windows of origins."""
+    from .config import LOAD_SHED_PERIODS
+
+    keep = pd.Series(True, index=origins)
+    for a, b in LOAD_SHED_PERIODS:
+        a, b = pd.Timestamp(a, tz="UTC"), pd.Timestamp(b, tz="UTC")
+        keep &= ~((origins >= a - pd.Timedelta(hours=horizon)) & (origins <= b + pd.Timedelta(hours=168)))
+    return origins[keep.to_numpy()]
