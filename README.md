@@ -155,6 +155,7 @@ tests/              unit and end-to-end tests on synthetic data
 - Archived weather forecasts are short-lead, so day-ahead skill in the backtest may be slightly optimistic.
 - Demand during Uri was cut by outages. The model forecasts served demand, which then understates what Texans wanted to use.
 - Stress probability uses ERCOT's capacity forecast as given. Unexpected plant outages are not modeled.
+- The served model's trees stop about 80 days before the newest data, because the last weeks are held back for early stopping (21 days), conformal calibration (45 days) and the registry holdout (14 days). Recent demand still reaches it through its inputs, and the weekly retrain moves the window forward.
 - LightGBM settings were tuned once on February to April 2024 and then used in every test window, including earlier ones. Each window's model is still trained only on data before it.
 
 ## Data and credits
