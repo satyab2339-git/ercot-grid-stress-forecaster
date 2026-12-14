@@ -137,7 +137,7 @@ fig.update_layout(
     legend=dict(orientation="h", y=-0.2),
     hovermode="x unified",
 )
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(fig, width="stretch")
 
 left, right = st.columns([3, 2])
 with left:
@@ -162,7 +162,7 @@ with left:
             {k: "{:,.0f}" for k in ["Demand (MW)", "Low (MW)", "High (MW)", "Reserves (MW)"] if k in t}
             | {k: "{:.1%}" for k in ["P(Tight)", "P(EEA1)"] if k in t}
         ),
-        use_container_width=True,
+        width="stretch",
         height=420,
     )
 with right:
@@ -181,7 +181,7 @@ with right:
         bar.update_layout(
             height=300, margin=dict(l=10, r=10, t=10, b=10), xaxis_title="MW added (+) or removed (-) vs average"
         )
-        st.plotly_chart(bar, use_container_width=True)
+        st.plotly_chart(bar, width="stretch")
         st.caption("SHAP values from the LightGBM median model.")
 
 st.subheader("How well does it work?")
@@ -189,7 +189,7 @@ bs = REPORT_DIR / "backtest_summary.csv"
 if bs.exists():
     s = pd.read_csv(bs)
     allrow = s[s["fold"] == "ALL"]
-    st.dataframe(allrow, use_container_width=True)
+    st.dataframe(allrow, width="stretch")
     st.caption(
         "Rolling backtests across 13 seasonal windows (2021-2026), including Winter Storm Uri, the Aug 2023 heat wave and Winter Storms Elliott and Heather. Full results in the README."
     )
