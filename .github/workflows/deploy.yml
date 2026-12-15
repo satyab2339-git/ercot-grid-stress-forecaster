@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
       only:
-        description: "all | dataset | spaces"
+        description: "all | dataset | spaces | check (read-only)"
         default: all
 permissions:
   contents: read

@@ -99,15 +99,63 @@ def deploy_space(api, space_id: str, folder: Path, dataset: str, public: bool) -
     log.info("deployed https://huggingface.co/spaces/%s", space_id)
 
 
+def check(token: str | None, dataset: str | None) -> int:
+    """Read-only check of the secret and variable. Writes nothing to Hugging Face. Returns an exit code."""
+    problems = []
+    log.info("HF_TOKEN secret: %s", "set" if token else "MISSING")
+    log.info("HF_DATASET_REPO variable: %s", dataset or "MISSING")
+    if dataset and (dataset.count("/") != 1 or not all(dataset.split("/"))):
+        problems.append(f"HF_DATASET_REPO should look like owner/name, got {dataset!r}")
+    if not token:
+        problems.append("HF_TOKEN secret is missing or empty")
+    if token:
+        from huggingface_hub import HfApi
+
+        api = HfApi(token=token)
+        try:
+            me = api.whoami()
+        except Exception as exc:  # invalid or revoked token
+            problems.append(f"Hugging Face rejected the token: {type(exc).__name__}")
+            me = None
+        if me:
+            auth = (me.get("auth") or {}).get("accessToken") or {}
+            role = auth.get("role")
+            orgs = [o.get("name") for o in me.get("orgs", [])]
+            log.info("token belongs to %s (orgs: %s), role: %s", me.get("name"), orgs or "none", role)
+            owner = dataset.split("/")[0] if dataset else None
+            if owner and owner not in [me.get("name"), *orgs]:
+                problems.append(
+                    f"dataset owner {owner!r} is not the token's account {me.get('name')!r} or one of its orgs"
+                )
+            if role == "read":
+                problems.append("token is read-only; it needs the Write role")
+            elif role == "fineGrained":
+                scoped = (auth.get("fineGrained") or {}).get("scoped") or []
+                global_perms = (auth.get("fineGrained") or {}).get("global") or []
+                perms = sorted({p for s in scoped for p in s.get("permissions", [])} | set(global_perms))
+                log.info("fine-grained permissions: %s", perms)
+                if "repo.write" not in perms:
+                    problems.append("fine-grained token lacks 'repo.write' (write access to your repos)")
+            if dataset:
+                exists = api.repo_exists(dataset, repo_type="dataset")
+                log.info("dataset %s exists yet: %s (the deploy creates it if not)", dataset, exists)
+    for p in problems:
+        log.error("PROBLEM: %s", p)
+    log.info("check %s", "passed" if not problems else "failed")
+    return 1 if problems else 0
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", type=Path, required=True, help="checkout of the data branch")
     ap.add_argument("--public", action="store_true", help="make the dataset and both Spaces public")
-    ap.add_argument("--only", choices=["dataset", "spaces"], default=None)
+    ap.add_argument("--only", choices=["dataset", "spaces", "check"], default=None)
     args = ap.parse_args()
 
     token, dataset = os.environ.get("HF_TOKEN"), os.environ.get("HF_DATASET_REPO")
+    if args.only == "check":
+        raise SystemExit(check(token, dataset))
     if not (token and dataset):
         raise SystemExit("Set the HF_TOKEN secret and the HF_DATASET_REPO variable first.")
     if not args.public:
