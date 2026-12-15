@@ -66,9 +66,9 @@ flowchart LR
     MF[(MLflow tracking + registry<br/>champion / challenger)]
     EV[Evidently drift]
   end
-  subgraph Serving [Hugging Face Spaces]
-    API[FastAPI in Docker]
-    UI[Streamlit dashboard]
+  subgraph Serving
+    WEB[Static dashboard page<br/>free Hugging Face Space]
+    API[FastAPI + Streamlit<br/>in Docker, run locally]
   end
   EIA --> BF --> PQ
   OM --> BF
@@ -81,7 +81,8 @@ flowchart LR
   RT --> LG & NB --> CF --> MF
   MF -->|champion| LV
   LV -->|forecast + stress + SHAP| PQ
-  PQ --> API --> UI
+  PQ --> API
+  LV -->|every 15 min| WEB
 ```
 
 ## How it works
@@ -105,7 +106,7 @@ flowchart LR
 
 **Registry and retraining.** Each weekly run trains a challenger, scores it and the current champion on the same 14-day holdout, and registers it in MLflow. It is promoted to the `champion` alias only if its error is lower and its coverage is within 5 points of 80%. Evidently compares the last week's inputs with the same season last year. Drift or live error above 1.3 times the backtest error is logged as a reason to retrain. On GitHub Actions the MLflow database (`mlflow.db`) and the `champion` artifacts are saved to the `data` branch between runs; the run folders under `mlruns/` are not kept, and serving only loads `artifacts/champion`.
 
-**Serving.** The live job runs every 15 minutes: it pulls ERCOT and weather, validates them, checks that Feast's online features match the offline computation, forecasts with the champion and writes the results. FastAPI (`/forecast`, `/stress`, `/explain`, `/model`, `/backtest`) and the Streamlit dashboard read them, each in its own Docker image for Hugging Face Spaces.
+**Serving.** The live job runs every 15 minutes: it pulls ERCOT and weather, validates them, checks that Feast's online features match the offline computation, forecasts with the champion and writes the results. The same job rebuilds the public dashboard, a single static page with the data embedded and charts drawn by Plotly.js, and uploads it to a free static Hugging Face Space. FastAPI (`/forecast`, `/stress`, `/explain`, `/model`, `/backtest`) and the Streamlit dashboard read the same files and run in Docker (`docker compose up`). I first planned to host those two on Hugging Face as well, but Hugging Face now needs a paid plan for Docker Spaces, while static Spaces are free.
 
 **Cloud design.** `infra/terraform` describes the same system on AWS (S3 data lake, ECR, ECS Fargate on an EventBridge schedule, App Runner for the API, CloudWatch, IAM, a budget alarm). It passes `terraform validate` in CI and is deliberately not applied, so it costs nothing.
 
@@ -139,14 +140,14 @@ docker compose up                             # API on :8000, dashboard on :8501
 
 1. Create a Hugging Face write token and add it to the GitHub repo as the secret `HF_TOKEN`.
 2. Add the repository variable `HF_DATASET_REPO`, for example `your-name/ercot-grid-stress-data`.
-3. Run the **deploy** workflow by hand with `public` ticked. It uploads the data, the champion model and the reports to that dataset and creates two Docker Spaces, `ercot-grid-stress-api` and `ercot-grid-stress-dashboard`.
-4. Set the repository variable `LIVE_ENABLED` to `true` to start the 15-minute refresh and the weekly retrain.
+3. Run the **deploy** workflow by hand with `public` ticked. It uploads the data, the champion model and the reports to that dataset and creates the static Space `ercot-grid-stress-forecaster`. Run it with `check` first for a read-only test of the two settings.
+4. Set the repository variable `LIVE_ENABLED` to `true` to start the 15-minute refresh, which also rebuilds the page, and the weekly retrain.
 
 ## Repository layout
 
 ```
 src/gridstress/     ingestion, validation, cleaning, features, models, conformal, backtest,
-                    events, explain, registry, monitoring, feature store, live job
+                    events, explain, registry, monitoring, feature store, live job, static page
 scripts/            backfill, train, live, monitor, results_md, deploy_spaces
 api/ dashboard/     FastAPI service and Streamlit app
 feature_repo/       Feast definitions

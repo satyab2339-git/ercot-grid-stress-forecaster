@@ -1,11 +1,15 @@
-"""Seed the Hugging Face dataset and create or update the two Docker Spaces (API and dashboard).
+"""Publish the demo: seed the Hugging Face dataset and update the static dashboard Space.
 
-Runs from the `deploy` GitHub Actions workflow, which is started by hand. Needs HF_TOKEN (a write
-token) and HF_DATASET_REPO, e.g. `your-name/ercot-grid-stress-data`. Spaces are named after the
-dataset owner: `<owner>/ercot-grid-stress-api` and `<owner>/ercot-grid-stress-dashboard`.
+Hugging Face charges for Docker and Gradio Spaces on its free hardware, while static Spaces are
+free, so the public demo is a static page (see `gridstress.site`) rebuilt by the live job. The
+FastAPI service and Streamlit app still run in Docker locally (`docker compose up`).
 
-    python scripts/deploy_spaces.py --state state            # private (default)
-    python scripts/deploy_spaces.py --state state --public   # dataset and Spaces public
+Needs HF_TOKEN (a write token) and HF_DATASET_REPO, e.g. `your-name/ercot-grid-stress-data`.
+The Space is `<owner>/ercot-grid-stress-forecaster`.
+
+    python scripts/deploy_spaces.py --state state --only check     # read-only settings check
+    python scripts/deploy_spaces.py --state state --public          # dataset + Space, public
+    python scripts/deploy_spaces.py --state state --only site       # refresh the page only
 """
 
 from __future__ import annotations
@@ -13,61 +17,12 @@ from __future__ import annotations
 import argparse
 import logging
 import os
-import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("deploy")
-
-SPACES = {
-    "api": {
-        "dockerfile": "docker/Dockerfile.api",
-        "copy": ["src", "api", "scripts/pull_state.py", "requirements.txt", "requirements-serve.txt"],
-        "title": "ERCOT grid stress API",
-        "short": "ERCOT demand quantiles and emergency risk, 1-24h ahead",
-    },
-    "dashboard": {
-        "dockerfile": "docker/Dockerfile.dashboard",
-        "copy": ["src", "dashboard", "scripts/pull_state.py", "requirements.txt", "requirements-serve.txt"],
-        "title": "ERCOT grid stress forecaster",
-        "short": "Live Texas grid stress forecast with calibrated uncertainty",
-    },
-}
-
-SPACE_README = """---
-title: {title}
-emoji: ⚡
-colorFrom: yellow
-colorTo: red
-sdk: docker
-app_port: 7860
-pinned: false
-short_description: {short}
----
-
-{title}. Source code, method and measured backtest results:
-{repo_url}
-"""
-
-
-def stage_space(kind: str, dest: Path, repo_url: str) -> Path:
-    """Copy what one Space needs into `dest`, with its Dockerfile at the root. No network."""
-    spec = SPACES[kind]
-    dest.mkdir(parents=True, exist_ok=True)
-    for rel in spec["copy"]:
-        src = ROOT / rel
-        target = dest / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if src.is_dir():
-            shutil.copytree(src, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"), dirs_exist_ok=True)
-        else:
-            shutil.copy2(src, target)
-    shutil.copy2(ROOT / spec["dockerfile"], dest / "Dockerfile")
-    (dest / "README.md").write_text(
-        SPACE_README.format(title=spec["title"], short=spec["short"][:60], repo_url=repo_url), encoding="utf-8"
-    )
-    return dest
 
 
 def seed_dataset(api, repo_id: str, state: Path, public: bool) -> None:
@@ -91,12 +46,32 @@ def seed_dataset(api, repo_id: str, state: Path, public: bool) -> None:
             )
 
 
-def deploy_space(api, space_id: str, folder: Path, dataset: str, public: bool) -> None:
-    api.create_repo(space_id, repo_type="space", space_sdk="docker", private=not public, exist_ok=True)
-    api.update_repo_settings(space_id, repo_type="space", private=not public)
-    api.add_space_variable(space_id, "HF_DATASET_REPO", dataset)
-    api.upload_folder(repo_id=space_id, repo_type="space", folder_path=str(folder), commit_message="deploy")
-    log.info("deployed https://huggingface.co/spaces/%s", space_id)
+SPACE_NAME = "ercot-grid-stress-forecaster"
+
+
+def build_page(state: Path, out: Path, repo_url: str, dataset: str) -> Path:
+    """Render the static dashboard from a checkout of the data branch. No network."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from gridstress import site
+
+    return site.build(
+        out,
+        curated=state / "data" / "curated",
+        reports=state / "reports",
+        artifacts=state / "artifacts",
+        repo_url=repo_url,
+        dataset_url=f"https://huggingface.co/datasets/{dataset}" if dataset else "",
+    )
+
+
+def deploy_site(api, space_id: str, folder: Path, public: bool | None) -> None:
+    """Create the static Space if needed and upload the page. `public=None` keeps its visibility."""
+    # exist_ok leaves an existing Space as it is; a missing one starts private unless public is asked
+    api.create_repo(space_id, repo_type="space", space_sdk="static", private=not public, exist_ok=True)
+    if public is not None:
+        api.update_repo_settings(space_id, repo_type="space", private=not public)
+    api.upload_folder(repo_id=space_id, repo_type="space", folder_path=str(folder), commit_message="refresh page")
+    log.info("updated https://huggingface.co/spaces/%s", space_id)
 
 
 def check(token: str | None, dataset: str | None) -> int:
@@ -149,8 +124,8 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", type=Path, required=True, help="checkout of the data branch")
-    ap.add_argument("--public", action="store_true", help="make the dataset and both Spaces public")
-    ap.add_argument("--only", choices=["dataset", "spaces", "check"], default=None)
+    ap.add_argument("--public", action="store_true", help="make the dataset and the Space public")
+    ap.add_argument("--only", choices=["dataset", "site", "check"], default=None)
     args = ap.parse_args()
 
     token, dataset = os.environ.get("HF_TOKEN"), os.environ.get("HF_DATASET_REPO")
@@ -158,20 +133,18 @@ def main() -> None:
         raise SystemExit(check(token, dataset))
     if not (token and dataset):
         raise SystemExit("Set the HF_TOKEN secret and the HF_DATASET_REPO variable first.")
-    if not args.public:
-        log.info("private deploy: a private Space cannot read a private dataset without a token, so pages stay empty")
     from huggingface_hub import HfApi
 
     api = HfApi(token=token)
-    owner = dataset.split("/")[0]
+    space_id = f"{dataset.split('/')[0]}/{SPACE_NAME}"
     repo_url = f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}".rstrip("/")
     if args.only in (None, "dataset"):
         seed_dataset(api, dataset, args.state, args.public)
-    if args.only in (None, "spaces"):
+    if args.only in (None, "site"):
         with tempfile.TemporaryDirectory() as tmp:
-            for kind in SPACES:
-                folder = stage_space(kind, Path(tmp) / kind, repo_url)
-                deploy_space(api, f"{owner}/ercot-grid-stress-{kind}", folder, dataset, args.public)
+            page = build_page(args.state, Path(tmp) / "site", repo_url, dataset)
+            # a full deploy sets visibility; a page refresh (--only site) leaves it as it is
+            deploy_site(api, space_id, page, args.public if args.only is None else None)
 
 
 if __name__ == "__main__":

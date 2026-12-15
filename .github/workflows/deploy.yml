@@ -1,15 +1,15 @@
 name: deploy
 # Started by hand only. Seeds the Hugging Face dataset from the data branch and creates or
-# updates the two Docker Spaces. Needs the HF_TOKEN secret and the HF_DATASET_REPO variable.
+# updates the static dashboard Space. Needs the HF_TOKEN secret and the HF_DATASET_REPO variable.
 on:
   workflow_dispatch:
     inputs:
       public:
-        description: "Make the dataset and both Spaces public"
+        description: "Make the dataset and the Space public"
         type: boolean
         default: false
       only:
-        description: "all | dataset | spaces | check (read-only)"
+        description: "all | dataset | site | check (read-only)"
         default: all
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install huggingface_hub==2.7.0
+      - run: pip install -r requirements.txt
       - name: Deploy
         run: |
           args="--state state"

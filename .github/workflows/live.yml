@@ -34,6 +34,9 @@ jobs:
           cache: pip
       - run: pip install -r requirements-live.txt
       - run: python scripts/live.py
+      - name: Refresh the public dashboard page
+        if: env.HF_TOKEN != '' && env.HF_DATASET_REPO != ''
+        run: python scripts/deploy_spaces.py --state state --only site
       - name: Save state
         run: |
           cd state
